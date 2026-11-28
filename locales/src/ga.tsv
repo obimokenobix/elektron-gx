@@ -870,3 +870,20 @@
 869	from {0} sources · without AI
 870	Shows the matching explanation from Wikipedia at the top of the results page – title, short description and one paragraph. No AI, no account, free.
 871	On
+872	Own search index
+873	Address of your HyperSearch index server. HyperSearch X then also shows web results from your own index. Setup guide: index-server/README.md in the Volt project on GitHub.
+874	Server address
+875	Source: HyperSearch index
+876	Web · {0} results
+877	Please enter an address with https://, e.g. https://search.yourdomain.com
+878	Search index connected – {0} pages
+879	Search index saved, but not reachable right now
+880	Web
+881	Source: DuckDuckGo
+882	More on Wikipedia
+883	✓ Official website
+884	search directly on DuckDuckGo
+885	DuckDuckGo wants a confirmation right now –
+886	Web results currently unavailable –
+887	Real websites
+888	– results from the whole web, the official site at the top

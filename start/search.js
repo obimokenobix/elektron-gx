@@ -121,7 +121,95 @@
     if (id === showId) { p.textContent = s.extract; boxBody.classList.remove('loading'); }
   }
 
+  // ---------------------------------------------------------------- Web-Treffer aus dem eigenen HyperSearch-Index
+  async function runWeb(q) {
+    const box = $('webres');
+    if (!info.index) { box.hidden = true; return; }
+    let r = null;
+    try { r = await api.invoke('hyper.web', q, 1); } catch {}
+    if (qEl.value.trim() !== q && query !== q) return;
+    if (!r || !r.results.length) { box.hidden = true; return; }
+    $('wcount').textContent = `Web · ${r.total.toLocaleString(LOC())} Treffer`;
+    $('wlist').replaceChildren(...r.results.map(h => {
+      const d = el('div', 'hit');
+      d.setAttribute('data-no-i18n', '');
+      const a = el('a', null, h.title);
+      a.href = h.url;
+      let path = '';
+      try { path = decodeURI(new URL(h.url).pathname).replace(/\/$/, '').split('/').filter(Boolean).slice(0, 3).join(' › '); } catch {}
+      const u = el('div', 'u', h.host + (path ? ' › ' + path : ''));
+      const p = el('p');
+      highlight(p, h.snippet, q);
+      d.append(a, u, p);
+      return d;
+    }));
+    box.hidden = false;
+  }
+
+  // ---------------------------------------------------------------- Echte Web-Treffer (DuckDuckGo + offizielle Webseite)
+  let liveOk = null; // null = lädt noch, true = Treffer da, false = keine
+  function hitEl(h, q, official) {
+    const d = el('div', 'hit' + (official ? ' official' : ''));
+    if (official) d.append(el('div', 'hsx-badge', '✓ Offizielle Webseite'));
+    const body = el('div');
+    body.setAttribute('data-no-i18n', ''); // Titel und Text der Webseite nie „übersetzen“
+    const a = el('a', null, h.title);
+    a.href = h.url;
+    let path = '';
+    try { path = decodeURI(new URL(h.url).pathname).replace(/\/$/, '').split('/').filter(Boolean).slice(0, 3).join(' › '); } catch {}
+    const u = el('div', 'u', h.host + (path ? ' › ' + path : ''));
+    body.append(a, u);
+    if (h.snippet) { const p = el('p'); highlight(p, h.snippet, q); body.append(p); }
+    d.append(body);
+    return d;
+  }
+  async function runLive(q) {
+    const box = $('live'), list = $('llist');
+    if (calc(q) !== null) { box.hidden = true; liveOk = false; return; }
+    box.hidden = false;
+    list.replaceChildren(el('div', 'hsx-skel'), el('div', 'hsx-skel'), el('div', 'hsx-skel'));
+    let r = null;
+    try { r = await api.invoke('hyper.live', q); } catch {}
+    if (qEl.value.trim() !== q && query !== q) return;
+    if (r && r.results.length) {
+      list.replaceChildren(...r.results.map(h => hitEl(h, q, h.official)));
+      liveOk = true;
+    } else {
+      const note = el('div', 'hsx-note');
+      const link = el('a', null, 'direkt bei DuckDuckGo suchen');
+      link.href = 'https://duckduckgo.com/?q=' + encodeURIComponent(q);
+      note.append(r && r.blocked ? 'DuckDuckGo möchte gerade eine Bestätigung – ' : 'Web-Treffer gerade nicht verfügbar – ', link);
+      list.replaceChildren(note);
+      liveOk = false;
+    }
+    showWiki();
+  }
+
+  // Wikipedia-Liste: neben echten Web-Treffern nur die ersten 3, der Rest auf Knopfdruck
+  let wikiHits = [], wikiOpen = false, wikiQ = '';
+  function showWiki() {
+    const list = $('list'), more = $('wmore');
+    if (!wikiHits.length) { more.hidden = true; return; }
+    const n = liveOk === false || wikiOpen ? wikiHits.length : 3;
+    list.replaceChildren(...wikiHits.slice(0, n).map(h => {
+      const d = el('div', 'hit');
+      d.setAttribute('data-no-i18n', ''); // Wikipedia-Texte nie „übersetzen“
+      const a = el('a', null, h.title);
+      a.href = h.url;
+      const u = el('div', 'u', `${info.lang}.wikipedia.org › ${h.title}`);
+      const p = el('p');
+      highlight(p, h.snippet + ' …', wikiQ);
+      d.append(a, u, p);
+      return d;
+    }));
+    more.hidden = n >= wikiHits.length;
+    more.textContent = `Alle ${wikiHits.length} anzeigen`;
+  }
+  $('wmore').addEventListener('click', () => { wikiOpen = true; showWiki(); });
+
   async function run(q) {
+    runWeb(q);
+    runLive(q);
     const t0 = performance.now();
     const c = calc(q);
     if (c !== null) {
@@ -135,22 +223,14 @@
       const r = await api.invoke('hyper.wiki', q);
       $('speed').innerHTML = '';
       $('speed').append('⚡ ', el('b', null, Math.round(performance.now() - t0) + ' ms'));
-      $('count').textContent = r.hits.length ? `Wissen · ${r.total.toLocaleString(LOC())} Treffer` : 'Wissen';
+      $('count').textContent = 'Mehr auf Wikipedia';
       if (!r.hits.length) {
         list.replaceChildren(el('div', 'empty', c !== null ? 'Ergebnis siehe oben.' : 'Keine Wissens-Treffer – probier die Websuche oben.'));
         return;
       }
-      list.replaceChildren(...r.hits.map(h => {
-        const d = el('div', 'hit');
-        d.setAttribute('data-no-i18n', ''); // Wikipedia-Texte nie „übersetzen“
-        const a = el('a', null, h.title);
-        a.href = h.url;
-        const u = el('div', 'u', `${r.lang}.wikipedia.org › ${h.title}`);
-        const p = el('p');
-        highlight(p, h.snippet + ' …', q);
-        d.append(a, u, p);
-        return d;
-      }));
+      info.lang = r.lang || info.lang;
+      wikiHits = r.hits; wikiQ = q; wikiOpen = false;
+      showWiki();
       if (c === null) showOverview(r.hits[0].title);
     } catch {
       $('speed').textContent = 'Wissen gerade nicht erreichbar';

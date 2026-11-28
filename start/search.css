@@ -84,3 +84,24 @@
 
 /* 4.3: keine Karte mehr rechts – Treffer in einer Spalte */
 .hsx-grid { grid-template-columns: minmax(0, 1fr); max-width: 760px; }
+
+/* Web-Treffer aus dem eigenen Index */
+#webres { margin-bottom: 22px; }
+
+/* Web-Treffer (echte Webseiten) */
+#live { margin-bottom: 22px; }
+.hit.official { border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line)); border-radius: 14px; padding: 12px 14px; margin: 4px 0 8px;
+  background: color-mix(in srgb, var(--accent) 6%, var(--card)); }
+.hsx-badge { display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 9px; margin-bottom: 6px; border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); font-size: 11px; font-weight: 700; }
+.hit .u img { width: 14px; height: 14px; border-radius: 3px; vertical-align: -2px; margin-right: 6px; }
+.hsx-note { color: var(--text-3); font-size: 13px; padding: 10px 2px; }
+.hsx-note a { color: var(--accent); }
+.hsx-wiki-head { margin-top: 4px; }
+.hsx-more { margin: 10px 2px 0; height: 32px; padding: 0 14px; border-radius: 16px; border: 1px solid var(--line); background: var(--card);
+  color: var(--text-2); font: inherit; font-size: 13px; cursor: pointer; }
+.hsx-more:hover { color: var(--text); border-color: var(--text-3); }
+.hsx-skel { height: 64px; border-radius: 12px; margin: 8px 0; background: linear-gradient(90deg, var(--card), var(--card-2), var(--card)); background-size: 200% 100%;
+  animation: hsx-skel 1.2s linear infinite; }
+@keyframes hsx-skel { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .hsx-skel { animation: none; } }
