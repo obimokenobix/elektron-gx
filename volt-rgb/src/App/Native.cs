@@ -1,8 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Windows.ApplicationModel;
-using Windows.ApplicationModel.Activation;
+using Microsoft.Win32;
 
 namespace VoltRgb;
 
@@ -109,35 +108,21 @@ static class SettingsStore
     }
 }
 
-/// <summary>Autostart über das App-Paket (Windows → Einstellungen → Apps → Autostart).</summary>
+/// <summary>Autostart: Eintrag unter HKCU\...\Run (nur für diesen Benutzer, keine Admin-Rechte nötig).</summary>
 static class Autostart
 {
-    const string TaskId = "VoltRgbStartup";
+    const string Key = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    const string Name = "VoltRGB";
 
-    public static bool StartedByWindows()
+    public static void Set(bool on)
     {
         try
         {
-            var args = AppInstance.GetActivatedEventArgs();
-            return args?.Kind == ActivationKind.StartupTask;
+            using var k = Registry.CurrentUser.CreateSubKey(Key, true);
+            if (on) k.SetValue(Name, $"\"{Environment.ProcessPath ?? Application.ExecutablePath}\" --tray");
+            else if (k.GetValue(Name) != null) k.DeleteValue(Name, false);
         }
-        catch { return false; }
-    }
-
-    public static async Task<bool?> SetAsync(bool on)
-    {
-        try
-        {
-            var task = await StartupTask.GetAsync(TaskId);
-            if (on)
-            {
-                if (task.State == StartupTaskState.Disabled) await task.RequestEnableAsync();
-                return task.State is StartupTaskState.Enabled or StartupTaskState.EnabledByPolicy;
-            }
-            if (task.State == StartupTaskState.Enabled) task.Disable();
-            return false;
-        }
-        catch { return null; } // ohne App-Paket (z. B. beim Entwickeln)
+        catch { }
     }
 }
 
