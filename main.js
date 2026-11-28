@@ -664,10 +664,18 @@ async function webOverview(q, isPrivate) {
   }
   const r = answer.build(q, docs);
   if (!r) return null;
-  // Quellen fortlaufend nummerieren: nur die benutzten, als [1], [2], [3]
-  const num = new Map(r.used.map((di, i) => [di + 1, i + 1]));
-  const text = r.text.replace(/\[(\d+)\]/g, (m, n) => (num.has(Number(n)) ? `[${num.get(Number(n))}]` : ''));
-  return { text, sources: r.used.map(di => ({ title: docs[di].title, url: docs[di].url })), count: r.used.length };
+  // Wie eine Lexikon-Karte: Titel, kurze Einordnung, ein Absatz – ohne Stichpunkte und Nummern
+  const lines = r.text.split('\n').map(l => l.replace(/^- /, '').replace(/\s*\[\d+\]/g, '').trim()).filter(Boolean);
+  let text = lines[0] || '';
+  if ((text.match(/[.!?](\s|$)/g) || []).length < 2 && lines[1]) text += ' ' + lines[1];
+  const top = docs[0];
+  const sum = top && top.kind === 'wiki' ? await hyperSummary(top.title).catch(() => null) : null;
+  return {
+    title: top && top.kind === 'wiki' ? top.title : q.charAt(0).toUpperCase() + q.slice(1),
+    subtitle: (sum && sum.description) || '',
+    text,
+    count: r.used.length
+  };
 }
 
 // ------------------------------------------------------------------ KI-Übersicht (HyperSearch X, eigener API-Schlüssel)
@@ -3505,13 +3513,13 @@ async function voltAiTest() {
   let seen = null;
   ai.__test = async ({ query, sources, langName, onText }) => {
     seen = { query, n: sources.length, first: sources[0] && sources[0].text, langName };
-    const parts = ['Eine **Rakete** ist ein Flugkörper, ', 'der durch Rückstoß fliegt [1].', '\n- Sie trägt ihren Treibstoff selbst mit [1]\n', '- Raketentechnik umfasst Bau und Start [2]\n', '- Raketen fliegen auch im Weltall'];
+    const parts = ['TITEL: Rak', 'ete\nUNTERTITEL: Flugkörper mit ', 'Rückstoßantrieb\n\n', 'Eine Rakete ist ein Flugkörper, ', 'der durch Rückstoß fliegt. ', 'Sie trägt ihren Treibstoff selbst mit.'];
     for (const p of parts) { await wait(250); onText(p); }
   };
   const t = createTab('elektron://start/search.html?q=Rakete');
   await wait(4500);
   log('kontext', JSON.stringify(seen));
-  log('antwort', await t.view.webContents.executeJavaScript("document.getElementById('ai-body').innerText.replace(/\\n/g,' / ') + ' | quellen: ' + document.getElementById('ai-src').innerText.replace(/\\n/g,' ')"));
+  log('antwort', await t.view.webContents.executeJavaScript("[...document.querySelectorAll('#ai-body .hsx-ai-h, #ai-body .hsx-ai-subt, #ai-body p')].map(e => e.className + '=' + e.textContent).join(' | ')"));
   try { fs.writeFileSync(path.join(dir, 'ki-1.png'), (await t.view.webContents.capturePage()).toPNG()); } catch {}
   // Fehler der KI wird verständlich angezeigt
   ai.__test = async () => { throw new Error(ai.errorText(401, '')); };
@@ -3560,7 +3568,7 @@ async function voltWebTest() {
     { title: 'Rocket', snippet: 'A rocket is a vehicle that uses jet propulsion', url: 'https://en.wikipedia.org/wiki/Rocket' },
     { title: 'Rocket engine', snippet: 'A rocket engine uses stored rocket propellants', url: 'https://en.wikipedia.org/wiki/Rocket_engine' },
     { title: 'Saturn V', snippet: 'Saturn V was an American super heavy-lift launch vehicle', url: 'https://en.wikipedia.org/wiki/Saturn_V' }] });
-  hyperSummary = async () => null;
+  hyperSummary = async (t) => (t === 'Rocket' ? { title: 'Rocket', description: 'Vehicle propelled by a reaction engine', extract: '' } : null);
   hyperGet = async (url) => {
     urls.push(url.replace(/\?.*/, ''));
     if (url.includes('prop=extracts')) return { query: { normalized: [], redirects: [], pages: {
@@ -3573,7 +3581,7 @@ async function voltWebTest() {
   const t = createTab('elektron://start/search.html?q=' + encodeURIComponent('how does a rocket work'));
   await wait(5000);
   log('anfragen', JSON.stringify([...new Set(urls)]));
-  log('uebersicht', await t.view.webContents.executeJavaScript("document.getElementById('ai-title').textContent + ' | ' + document.getElementById('ai-by').textContent + ' | ' + document.getElementById('ai-body').innerText.replace(/\\n/g,' / ') + ' | quellen: ' + document.getElementById('ai-src').innerText.replace(/\\n/g,' ')"));
+  log('uebersicht', await t.view.webContents.executeJavaScript("document.getElementById('ai-by').textContent + ' || ' + [...document.querySelectorAll('#ai-body .hsx-ai-h, #ai-body .hsx-ai-subt, #ai-body p')].map(e => e.className + '=' + e.textContent).join(' | ')"));
   try { fs.writeFileSync(path.join(dir, 'web-1.png'), (await t.view.webContents.capturePage()).toPNG()); } catch {}
   // Rechnung: keine Übersicht
   t.view.webContents.loadURL('elektron://start/search.html?q=' + encodeURIComponent('2+2'));
