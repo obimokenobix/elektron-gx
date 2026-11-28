@@ -521,16 +521,7 @@ function renderLanguage() {
 }
 $('#lang-btn').addEventListener('click', () => gx.cmd('openLanguages'));
 $('#design-btn').addEventListener('click', () => gx.cmd('openInternal', 'design'));
-function saveAiKey() {
-  const inp = $('#ai-key');
-  const v = inp.value.trim();
-  if (!v) return;
-  gx.cmd('setSetting', 'aiKey', v);
-  inp.value = '';
-}
-$('#ai-key-save').addEventListener('click', saveAiKey);
-$('#ai-key').addEventListener('keydown', (e) => { if (e.key === 'Enter') saveAiKey(); });
-$('#ai-key-del').addEventListener('click', () => gx.cmd('setSetting', 'aiKey', ''));
+
 
 function renderStyle() {
   const normal = state.settings.style === 'normal';
@@ -652,9 +643,6 @@ function renderPanel() {
   sw.querySelectorAll('.swatch').forEach(b => b.classList.toggle('active', b.dataset.color.toLowerCase() === s.accent.toLowerCase()));
   const v = state.versions;
   $('#about').textContent = `Volt ${v.app} · Chromium ${v.chrome}`;
-  $('#ai-key-status').textContent = s.aiHasKey ? '✓ Schlüssel gespeichert (verschlüsselt auf diesem PC)' : 'Noch kein Schlüssel eingetragen';
-  $('#ai-key-del').hidden = !s.aiHasKey;
-  $('#ai-sub').hidden = s.overviewMode !== 'ai';
 }
 
 // ---------------------------------------------------------------- Statistik & Diagramme

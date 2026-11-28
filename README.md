@@ -45,6 +45,11 @@
 - **Willkommensseite beim ersten Start** mit empfohlenen Erweiterungen (Malwarebytes Browser Guard, Bitwarden, optional Avast) zum Ankreuzen
 - **Automatische Updates** über GitHub Releases; als Standardbrowser auswählbar
 
+**Neu in 4.3 – Übersicht als Wikipedia-Karte**
+
+- Die Übersicht oben in HyperSearch X ist jetzt die Wikipedia-Erklärung zum besten Treffer: Titel, kurze Einordnung, ein Absatz – baut sich Wort für Wort auf, ohne „Ganzen Artikel lesen“. Die Karte rechts entfällt
+- Die KI-Übersicht mit eigenem API-Schlüssel (4.1) und die zusammengesetzte Übersicht (4.2) wurden entfernt; gespeicherte Schlüssel werden beim Update gelöscht. Schalter: GX Control → Design → „Übersicht in HyperSearch X“ (An/Aus)
+
 **Neu in 4.2 – Übersicht ohne KI**
 
 - **4.2.1:** Übersicht (mit und ohne KI) im Stil der Wikipedia-Karte: Titel, kurze Einordnung, ein Absatz – ohne Stichpunkte und Nummern
@@ -178,8 +183,6 @@ Neue Chromium-Sicherheitsupdates kommen durch eine neuere Electron-Version: `npm
 - `installer.nsh` – Registrierung als Browser bei Windows
 - `hashscan.js` – zweiter Virenscanner (Malware Hash Registry, nur Fingerabdruck per DNS)
 - `hyper.js` – HyperSearch X: Rechner, Abkürzungen (!yt …), Wikipedia-Sprache
-- `answer.js` – Übersicht ohne KI: wählt die passendsten Sätze aus Wikipedia/DuckDuckGo aus
-- `ai.js` – KI-Übersicht für HyperSearch X (Claude/ChatGPT mit eigenem API-Schlüssel, Streaming)
 - `preload-ui.js` – sichere Brücke zwischen Oberfläche und Hauptprozess
 - `preload-float.js`, `ui/float.*` – Leiste der schwebenden Fenster
 - `ui/` – Browser-Oberfläche (Tabs, Adressleiste, Seitenleiste, GX Control)
