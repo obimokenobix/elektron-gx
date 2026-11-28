@@ -2604,6 +2604,7 @@ ipcMain.handle('internal', async (e, name, ...args) => {
     case 'hyper.setWeb': if (WEB_ENGINES.includes(args[0])) { settings.hyperWeb = args[0]; saveSettings(); } return hyperInfo();
     case 'hyper.wiki': return hyperWiki(String(args[0] || '').slice(0, 300));
     case 'hyper.web': return indexSearch(String(args[0] || '').slice(0, 200), Number(args[1]) || 1);
+    case 'hyper.live': return hyperLive(String(args[0] || '').slice(0, 300));
     case 'hyper.summary': return hyperSummary(String(args[0] || '').slice(0, 300));
     case 'steam.games': return extras.steamGames();
     case 'steam.play': {
@@ -2772,6 +2773,56 @@ async function hyperSummary(title) {
   const img = s.thumbnail && /^https:\/\/upload\.wikimedia\.org\//.test(s.thumbnail.source) ? s.thumbnail.source : null;
   return { title: String(s.title || title), description: String(s.description || ''), extract: String(s.extract), image: img,
     url: (s.content_urls && s.content_urls.desktop && s.content_urls.desktop.page) || `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(title)}` };
+}
+// ------------------------------------------------------------------ Web-Treffer: echte Webseiten statt nur Wikipedia
+// DuckDuckGo-Ergebnisseite (ohne Konto, ohne Tracking) + offizielle Webseite aus Wikidata. Kein API-Schlüssel nötig.
+async function ddgFetchHtml(q, kl, lite) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 7000);
+  try {
+    const r = lite
+      ? await mainSes.fetch(`https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(q)}&kl=${kl}`, { signal: ctrl.signal, referrerPolicy: 'no-referrer' })
+      : await mainSes.fetch('https://html.duckduckgo.com/html/', {
+        method: 'POST', body: new URLSearchParams({ q, kl }).toString(),
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ctrl.signal, referrerPolicy: 'no-referrer'
+      });
+    return await r.text();
+  } finally { clearTimeout(t); }
+}
+async function officialSite(q) {
+  const lang = hyper.wikiLang(i18n.current().code);
+  const w = await hyperWiki(q);
+  const top = w && w.hits && w.hits[0];
+  if (!top || !hyper.titleMatches(q, top.title)) return null;
+  const d = await hyperGet(`https://www.wikidata.org/w/api.php?action=wbgetentities&sites=${lang}wiki&titles=${encodeURIComponent(top.title)}&props=claims&format=json`);
+  const url = hyper.officialFromWikidata(d);
+  return url ? { title: top.title, url, host: hyper.hostOf(url), snippet: '' } : null;
+}
+const liveCache = new Map();
+async function hyperLive(q) {
+  q = q.trim();
+  if (!q || hyper.calc(q) !== null) return null;
+  const kl = hyper.ddgRegion(i18n.current().code);
+  const key = q.toLowerCase() + '|' + kl;
+  const hit = liveCache.get(key);
+  if (hit && Date.now() - hit.at < 10 * 60e3) return hit.data;
+  const [official, web] = await Promise.all([
+    officialSite(q).catch(() => null),
+    (async () => {
+      let r = { blocked: false, results: [] };
+      try { r = hyper.parseDdg(await ddgFetchHtml(q, kl, false)); } catch { r.error = true; }
+      if (!r.results.length) {
+        try { const r2 = hyper.parseDdg(await ddgFetchHtml(q, kl, true)); if (r2.results.length) return r2; r.blocked = r.blocked || r2.blocked; } catch {}
+      }
+      return r;
+    })()
+  ]);
+  const data = { official: !!official, results: hyper.mergeWeb(official, web.results), blocked: !!web.blocked, error: !!web.error };
+  if (web.results.length) {
+    liveCache.set(key, { at: Date.now(), data });
+    if (liveCache.size > 100) liveCache.delete(liveCache.keys().next().value);
+  }
+  return data;
 }
 function searchUrl(q) { return engine().url + encodeURIComponent(q); }
 function googleSearch(q) { return searchUrl(q); }
@@ -3087,6 +3138,7 @@ app.whenReady().then(async () => {
       if (process.env.ELEKTRON_TEST === 'volt') voltTest();
       if (process.env.ELEKTRON_TEST === 'web') voltWebTest();
       if (process.env.ELEKTRON_TEST === 'index') voltIndexTest();
+      if (process.env.ELEKTRON_TEST === 'live') voltLiveTest();
       if (process.env.ELEKTRON_TEST === 'gaming') { togglePanel('gx'); setGamingMode(true); }
       if (process.env.ELEKTRON_TEST === 'split') { startSplit(tabs[tabs.length - 2].id); setSplitRatio(0.55); }
       if (process.env.ELEKTRON_TEST === 'float') { startSplit(tabs[tabs.length - 2].id); const ft = createTab(HOME, { activate: false }); setTimeout(() => floatTab(ft.id), 800); setTimeout(async () => { for (const f of floatsByBar.values()) console.log('FLOAT-BAR', f.bar.webContents.getURL(), await f.bar.webContents.executeJavaScript('document.querySelector("#fav") ? document.querySelector("#fav").naturalWidth : -1')); }, 6000); }
@@ -3461,6 +3513,47 @@ async function voltWebTest() {
   await uiView.webContents.executeJavaScript("document.getElementById('ai-card').scrollIntoView({block:'center'})");
   await wait(500);
   try { fs.writeFileSync(path.join(dir, 'web-2.png'), (await uiView.webContents.capturePage()).toPNG()); } catch {}
+  log('fertig');
+  setTimeout(() => app.exit(0), 500);
+}
+
+// ------------------------------------------------------------------ Test Web-Treffer (ELEKTRON_TEST=live) – ohne Internet, mit Beispielseiten aus test/fixtures
+async function voltLiveTest() {
+  const dir = process.env.ELEKTRON_SHOTDIR || app.getPath('temp');
+  const wait = (ms) => new Promise(r => setTimeout(r, ms));
+  const log = (...a) => console.log('LIVE-TEST', ...a);
+  const fx = (f) => fs.readFileSync(path.join(__dirname, 'test', 'fixtures', f), 'utf8');
+  setSetting('searchEngine', 'hyper');
+  hyperWiki = async () => ({ lang: 'de', total: 5, hits: ['Xiaomi', 'Xiaomi Redmi', 'Xiaomi Mi Band', 'Lei Jun', 'MIUI'].map(t => ({ title: t, snippet: t + ' ist ein Artikel', url: 'https://de.wikipedia.org/wiki/' + encodeURIComponent(t) })) });
+  hyperSummary = async () => ({ title: 'Xiaomi', description: 'chinesisches Elektronikunternehmen', extract: 'Xiaomi ist ein chinesisches Unternehmen für Elektronik.', image: null, url: 'https://de.wikipedia.org/wiki/Xiaomi' });
+  const realGet = hyperGet;
+  hyperGet = async (u) => (u.includes('wikidata.org') ? JSON.parse(fx('wikidata-xiaomi.json')) : realGet(u));
+  let mode = 'ok';
+  ddgFetchHtml = async (q, kl, lite) => (mode === 'ok' ? fx(lite ? 'ddg-lite-ticket.html' : 'ddg-html-xiaomi.html') : '<html>Unfortunately, bots use DuckDuckGo too.<form id="challenge-form"></form></html>');
+  const t = createTab('elektron://start/search.html?q=xiaomi');
+  await wait(4000);
+  const state = () => t.view.webContents.executeJavaScript(`[
+    'live-sichtbar=' + !document.getElementById('live').hidden,
+    'treffer=' + [...document.querySelectorAll('#llist .hit')].map(h => (h.classList.contains('official') ? '[OFFIZIELL]' : '') + h.querySelector('a').href).join(' ; '),
+    'badge=' + ((document.querySelector('#llist .hsx-badge') || {}).textContent || '-'),
+    'hinweis=' + ((document.querySelector('#llist .hsx-note') || {}).textContent || '-'),
+    'wiki=' + document.querySelectorAll('#list .hit').length + ' knopf=' + (!document.getElementById('wmore').hidden ? document.getElementById('wmore').textContent : '-'),
+    'uebersicht=' + ((document.querySelector('#ai-body .hsx-ai-h') || {}).textContent || '-')
+  ].join(' | ')`);
+  log('normal', await state());
+  try { fs.writeFileSync(path.join(dir, 'live-1.png'), (await t.view.webContents.capturePage()).toPNG()); } catch {}
+  await t.view.webContents.executeJavaScript("document.getElementById('wmore').click()");
+  await wait(300);
+  log('alle-wiki', await t.view.webContents.executeJavaScript("document.querySelectorAll('#list .hit').length"));
+  mode = 'bot'; liveCache.clear();
+  t.view.webContents.loadURL('elektron://start/search.html?q=' + encodeURIComponent('ticket buchen'));
+  hyperWiki = async () => ({ lang: 'de', total: 4, hits: ['Fahrkarte', 'Eintrittskarte', 'Buchung', 'Ticketsystem'].map(x => ({ title: x, snippet: x, url: 'https://de.wikipedia.org/wiki/' + x })) });
+  await wait(3500);
+  log('blockiert', await state());
+  try { fs.writeFileSync(path.join(dir, 'live-2.png'), (await t.view.webContents.capturePage()).toPNG()); } catch {}
+  t.view.webContents.loadURL('elektron://start/search.html?q=' + encodeURIComponent('12*3'));
+  await wait(2500);
+  log('rechnung', await t.view.webContents.executeJavaScript("document.getElementById('live').hidden"));
   log('fertig');
   setTimeout(() => app.exit(0), 500);
 }

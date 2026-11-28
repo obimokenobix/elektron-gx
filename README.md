@@ -45,7 +45,9 @@
 - **Willkommensseite beim ersten Start** mit empfohlenen Erweiterungen (Malwarebytes Browser Guard, Bitwarden, optional Avast) zum Ankreuzen
 - **Automatische Updates** über GitHub Releases; als Standardbrowser auswählbar
 
-**Neu in 4.4 – Eigener Suchindex**
+**Neu in 4.4 – Echte Web-Treffer und eigener Suchindex**
+
+- **Echte Webseiten statt nur Wikipedia:** HyperSearch X zeigt unter der Übersicht Treffer aus dem ganzen Web (über DuckDuckGo, ohne Konto, ohne API-Schlüssel). Bei Firmen und Marken steht die **offizielle Webseite** ganz oben (aus Wikidata, z. B. „Xiaomi“ → mi.com). Wikipedia kommt danach unter „Mehr auf Wikipedia“ (3 Treffer, Rest auf Knopfdruck); die Übersicht oben bleibt die Wikipedia-Karte
 
 - **HyperSearch-Index** (`index-server/`): eigener Crawler, Volltext-Index (SQLite FTS5) und Such-Schnittstelle zum Selbst-Hosten – Start mit Gaming-Seiten, hält sich an robots.txt, Installation mit einem Befehl (Docker + automatisches HTTPS). Anleitung: [index-server/README.md](index-server/README.md)
 - Volt zeigt in HyperSearch X die **Web-Treffer aus dem eigenen Index** über dem Wikipedia-Wissen, sobald in GX Control → Design → „Eigener Suchindex“ die Server-Adresse eingetragen ist
