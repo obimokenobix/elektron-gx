@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Volt RGB – Spinnennetz-Licht für deine Tastatur</title>
+  <meta name="description" content="Volt RGB ist eine kostenlose Windows-App für RGB-Tastaturen: Spinnennetz-, Wellen-, Glüh-, Atem- und Regenbogen-Effekte, die beim Tippen reagieren.">
+  <link rel="icon" href="img/volt-rgb-icon.png">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .rgb-hero { max-width: 1160px; margin: 0 auto; padding: 56px 16px 24px; text-align: center; }
+    .rgb-hero h1 { font-size: clamp(34px, 6vw, 60px); line-height: 1.05; margin: 10px 0 14px; letter-spacing: -.02em; }
+    .rgb-hero h1 span { background: linear-gradient(90deg, #ff1fce, #ff2b4e 60%, #9b4dff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .rgb-hero .lead { color: var(--text-2); max-width: 640px; margin: 0 auto 26px; font-size: 18px; }
+    .demo { max-width: 960px; margin: 34px auto 0; border-radius: 22px; border: 1px solid var(--line); overflow: hidden;
+            box-shadow: 0 30px 120px -30px rgba(255, 31, 206, .55); background: #0b0b0e; }
+    .demo img { width: 100%; }
+    .rgb-cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+    .rgb-meta { color: var(--text-3); font-size: 14px; margin-top: 10px; }
+    .rgb-grid { max-width: 1160px; margin: 40px auto; padding: 0 16px; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+    .rgb-card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+    .rgb-card h3 { margin: 0 0 6px; font-size: 18px; }
+    .rgb-card p { margin: 0; color: var(--text-2); font-size: 15px; }
+    .rgb-card .ic { font-size: 26px; margin-bottom: 8px; }
+    .steps { max-width: 820px; margin: 30px auto 60px; padding: 0 16px; }
+    .steps h2 { text-align: center; font-size: 30px; }
+    .steps ol { counter-reset: s; list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+    .steps li { counter-increment: s; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px 16px 62px; position: relative; color: var(--text-2); }
+    .steps li::before { content: counter(s); position: absolute; left: 18px; top: 15px; width: 30px; height: 30px; border-radius: 50%;
+                        background: var(--accent); color: #fff; font-weight: 800; display: grid; place-items: center; }
+    .steps li b { color: var(--text); }
+    .note { max-width: 820px; margin: 0 auto 70px; padding: 0 16px; color: var(--text-3); font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div class="grid-bg" aria-hidden="true"></div>
+
+  <header class="nav">
+    <a class="brand" href="volt-rgb.html"><img src="img/volt-rgb-icon.png" alt="" width="32" height="32"><span>Volt <b>RGB</b></span></a>
+    <nav>
+      <a href="./">Volt Browser</a>
+      <a href="#so-gehts">So geht's</a>
+      <a class="nav-dl" href="#download">Download</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="rgb-hero" id="download">
+      <p class="eyebrow">Kostenlos · Windows 10 &amp; 11</p>
+      <h1>Deine Tastatur als <span>Spinnennetz</span>.</h1>
+      <p class="lead">Drück eine Taste – und das Licht breitet sich wie ein Netz über die ganze Tastatur aus. Dazu Welle, Glühen, Atmen und Regenbogen, in jeder Farbe.</p>
+      <div class="rgb-cta">
+        <a class="btn-dl big" id="dl-rgb" href="https://github.com/obimokenobix/elektron-gx/releases?q=volt-rgb&amp;expanded=true">
+          ⬇ Volt RGB herunterladen
+        </a>
+      </div>
+      <p class="rgb-meta" id="dl-rgb-meta">VoltRGB-Setup.exe · für Windows 10 und 11</p>
+      <div class="demo"><img src="img/volt-rgb-demo.webp" alt="Vorschau: Spinnennetz-Effekt beim Tippen" width="900" height="295"></div>
+    </section>
+
+    <section class="rgb-grid" aria-label="Effekte">
+      <div class="rgb-card"><div class="ic">🕸</div><h3>Spinnennetz</h3><p>Speichen und Ringe laufen von der gedrückten Taste los und verblassen langsam.</p></div>
+      <div class="rgb-card"><div class="ic">◎</div><h3>Welle &amp; Glühen</h3><p>Ein Lichtring rollt über die Tastatur – oder nur die gedrückte Taste leuchtet auf.</p></div>
+      <div class="rgb-card"><div class="ic">🎨</div><h3>Jede Farbe</h3><p>Pink, Grün, Lila, Blau … oder Farbwechsel bei jedem Tastendruck.</p></div>
+      <div class="rgb-card"><div class="ic">⚡</div><h3>Läuft im Hintergrund</h3><p>Fenster zu, Licht bleibt an – auch beim Zocken. Startet auf Wunsch mit Windows.</p></div>
+    </section>
+
+    <section class="steps" id="so-gehts">
+      <h2>So geht's</h2>
+      <ol>
+        <li><b>VoltRGB-Setup.exe herunterladen und starten.</b> Windows fragt einmal nach Erlaubnis – auf „Ja“ klicken.</li>
+        <li><b>In Volt RGB auf „Windows-Beleuchtung“ klicken</b> und „Dynamische Beleuchtung auf meinen Geräten verwenden“ einschalten.</li>
+        <li><b>Unter „Hintergrund-Lichtsteuerung“ „Volt RGB“ ganz nach oben ziehen</b> – dann leuchtet es auch, während du spielst.</li>
+        <li><b>Effekt und Farbe wählen – fertig.</b> Steht deine Tastatur nicht in den Windows-Einstellungen? Dann <a href="https://openrgb.org/releases.html">OpenRGB</a> installieren und dort den SDK-Server starten – Volt RGB verbindet sich von selbst.</li>
+      </ol>
+    </section>
+
+    <p class="note">Wichtig: Die Tastatur braucht RGB-Licht, bei dem jede Taste einzeln leuchten kann. Volt RGB merkt sich nur, <i>welche</i> Taste gerade gedrückt wurde, damit das Licht dort startet – es speichert und verschickt nichts.
+      Das gedruckte Spinnennetz-Muster mancher Tastaturen (z. B. aus TikTok-Videos) sitzt auf den Tastenkappen; Volt RGB macht den Licht-Effekt dazu.</p>
+  </main>
+
+  <footer class="foot">
+    <a href="./">Volt Browser</a>
+    <a href="https://github.com/obimokenobix/elektron-gx/tree/main/volt-rgb">Quellcode</a>
+    <a href="datenschutz.html">Datenschutz</a>
+  </footer>
+
+  <script>
+    // Download-Knopf direkt auf die neueste Volt-RGB-Setup.exe zeigen lassen
+    (async () => {
+      try {
+        const res = await fetch('https://api.github.com/repos/obimokenobix/elektron-gx/releases?per_page=30');
+        if (!res.ok) return;
+        const rel = (await res.json()).find((r) => /^volt-rgb-v/.test(r.tag_name) && !r.draft);
+        const exe = rel && (rel.assets || []).find((a) => /Setup.*\.exe$/i.test(a.name));
+        if (!exe) return;
+        document.getElementById('dl-rgb').href = exe.browser_download_url;
+        document.getElementById('dl-rgb-meta').textContent =
+          `Version ${rel.tag_name.replace('volt-rgb-v', '')} · ${Math.round(exe.size / 1048576)} MB · Windows 10 und 11`;
+      } catch { /* Fallback: Link auf die Release-Seite */ }
+    })();
+  </script>
+</body>
+</html>
