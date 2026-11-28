@@ -57,6 +57,7 @@ jobs:
           $beat = (Select-String -Path $log -Pattern 'heartbeat').Count
           Write-Host "CUSTOM: $custom  STATIC: $static  Herzschlag: $beat"
           if ($custom -lt 3 -or $static -lt 2 -or $beat -lt 2) { throw "Bei Synapse ist zu wenig angekommen" }
+          if (Select-String -Path $log -Pattern 'ABGELEHNT' -Quiet) { throw "Synapse-Nachbau hat Anfragen wegen falscher Host-Adresse abgelehnt" }
 
       - name: App bauen
         run: |

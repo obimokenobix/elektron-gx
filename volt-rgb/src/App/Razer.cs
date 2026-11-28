@@ -90,6 +90,7 @@ sealed class ChromaClient : IDisposable
                     {
                         Content = new StringContent(app.ToJsonString(), Encoding.UTF8, "application/json"),
                     };
+                    FixHost(req);
                     using var res = _http.Send(req);
                     res.EnsureSuccessStatusCode();
                     body = res.Content.ReadAsStringAsync().GetAwaiter().GetResult();
@@ -119,9 +120,16 @@ sealed class ChromaClient : IDisposable
     bool Put(string path, string? body)
     {
         using var req = new HttpRequestMessage(HttpMethod.Put, _uri + path);
+        FixHost(req);
         if (body != null) req.Content = new StringContent(body, Encoding.UTF8, "application/json");
         using var res = _http.Send(req);
         return res.IsSuccessStatusCode;
+    }
+
+    /// <summary>Synapse nimmt nur Anfragen an „localhost“ an – auch wenn wir über 127.0.0.1 verbinden.</summary>
+    static void FixHost(HttpRequestMessage req)
+    {
+        if (req.RequestUri is { Host: "127.0.0.1" } u) req.Headers.Host = $"localhost:{u.Port}";
     }
 
     /// <summary>Ganze Tastatur auf eine Farbe setzen.</summary>
@@ -171,7 +179,16 @@ sealed class ChromaClient : IDisposable
     public void Dispose()
     {
         // Sitzung beenden – dann übernimmt Synapse wieder sein eigenes Licht
-        try { if (_uri != null) _http.Send(new HttpRequestMessage(HttpMethod.Delete, _uri)).Dispose(); } catch { }
+        try
+        {
+            if (_uri != null)
+            {
+                using var del = new HttpRequestMessage(HttpMethod.Delete, _uri);
+                FixHost(del);
+                _http.Send(del).Dispose();
+            }
+        }
+        catch { }
         _uri = null;
         _http.Dispose();
     }
