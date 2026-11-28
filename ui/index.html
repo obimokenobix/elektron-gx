@@ -439,8 +439,13 @@
         </div>
       </div>
       <div class="card" id="ai-card">
-        <h2>KI-Übersicht (HyperSearch X)</h2>
-        <p>Schreibt oben auf der HyperSearch-X-Suchseite eine kurze Antwort mit Quellen – wie „AI Overview“ bei Google. Dafür brauchst du einen eigenen API-Schlüssel von Anthropic (console.anthropic.com) oder OpenAI (platform.openai.com); jede Antwort kostet dort meist weniger als 1 Cent. Deine Suchanfrage und die gefundenen Wikipedia-Ausschnitte gehen an den gewählten Anbieter.</p>
+        <h2>Übersicht in HyperSearch X</h2>
+        <p>Zeigt oben auf der Suchseite eine kurze Antwort mit Quellen – wie „AI Overview“ bei Google. <b>Ohne KI</b> sucht Volt die passendsten Sätze aus Wikipedia und DuckDuckGo heraus: kostenlos, ohne Konto, nichts wird erfunden.</p>
+        <div class="seg" data-setting="overviewMode">
+          <button data-v="web">Ohne KI</button><button data-v="ai">Mit KI (API)</button><button data-v="off">Aus</button>
+        </div>
+        <div id="ai-sub">
+        <p style="margin-top:12px">Mit KI schreibt Claude oder ChatGPT die Antwort. Dafür brauchst du einen eigenen API-Schlüssel von Anthropic (console.anthropic.com) oder OpenAI (platform.openai.com); jede Antwort kostet dort meist weniger als 1 Cent. Deine Suchanfrage und die gefundenen Wikipedia-Ausschnitte gehen an den gewählten Anbieter.</p>
         <div class="seg" data-setting="aiProvider">
           <button data-v="anthropic">Claude</button><button data-v="openai">ChatGPT</button>
         </div>
@@ -452,6 +457,7 @@
           <span class="field-row"><input id="ai-key" type="password" placeholder="API-Schlüssel einfügen (sk-ant-… oder sk-…)" spellcheck="false" autocomplete="off"><button class="ghost-btn" id="ai-key-save">Speichern</button></span>
         </label>
         <button class="ghost-btn" id="ai-key-del" hidden>Schlüssel entfernen</button>
+        </div>
       </div>
       <div class="card">
         <h2>KI in der Seitenleiste</h2>

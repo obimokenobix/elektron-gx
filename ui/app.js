@@ -654,6 +654,7 @@ function renderPanel() {
   $('#about').textContent = `Volt ${v.app} · Chromium ${v.chrome}`;
   $('#ai-key-status').textContent = s.aiHasKey ? '✓ Schlüssel gespeichert (verschlüsselt auf diesem PC)' : 'Noch kein Schlüssel eingetragen';
   $('#ai-key-del').hidden = !s.aiHasKey;
+  $('#ai-sub').hidden = s.overviewMode !== 'ai';
 }
 
 // ---------------------------------------------------------------- Statistik & Diagramme

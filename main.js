@@ -22,6 +22,7 @@ const protect = require('./protect');
 const hashscan = require('./hashscan');
 const hyper = require('./hyper');
 const ai = require('./ai');
+const answer = require('./answer');
 const privacy = require('./privacy');
 const favicons = require('./favicons');
 const lookalike = require('./lookalike');
@@ -87,6 +88,8 @@ const DEFAULTS = {
   cleanLinks: true,
   searchEngine: 'duckduckgo', // google | duckduckgo | brave | startpage | hyper (HyperSearch X)
   hyperWeb: 'duckduckgo',  // HyperSearch X: Suchmaschine für „Im ganzen Web suchen“
+  overviewMode: 'web',     // Übersicht in HyperSearch X: web (ohne KI, aus dem Internet) | ai (eigener API-Schlüssel) | off
+  overviewMigrated: false,
   aiOverview: 'auto',      // KI-Übersicht in HyperSearch X: auto | button | off
   aiProvider: 'anthropic', // anthropic (Claude) | openai (ChatGPT)
   aiKeyEnc: '',            // eigener API-Schlüssel, mit Windows verschlüsselt (safeStorage)
@@ -185,6 +188,8 @@ if (!settings.searchMigrated) {
   settings.searchMigrated = true;
   setTimeout(() => saveSettings(), 0);
 }
+// 4.2: Wer schon einen KI-Schlüssel eingetragen hat, behält die KI-Übersicht – alle anderen bekommen die Übersicht ohne KI
+if (!settings.overviewMigrated) { settings.overviewMode = settings.aiKeyEnc ? 'ai' : 'web'; settings.overviewMigrated = true; }
 const bootSettings = { highPerfGpu: settings.highPerfGpu, unlockFps: settings.unlockFps, maxSecurity: settings.maxSecurity };
 let saveTimer = null;
 
@@ -381,7 +386,7 @@ function snapshot() {
       httpsOnly: settings.httpsOnly, phishingProtect: settings.phishingProtect, scanDownloads: settings.scanDownloads, cloudScan: settings.cloudScan,
       secureDns: settings.secureDns, blockThirdPartyCookies: settings.blockThirdPartyCookies, fingerprintProtect: settings.fingerprintProtect,
       searchEngine: settings.searchEngine, searchEngineName: engine().name, searchSuggest: settings.searchSuggest, hyperWeb: settings.hyperWeb,
-      aiOverview: settings.aiOverview, aiProvider: settings.aiProvider, aiHasKey: !!settings.aiKeyEnc,
+      aiOverview: settings.aiOverview, aiProvider: settings.aiProvider, aiHasKey: !!settings.aiKeyEnc, overviewMode: settings.overviewMode,
       language: settings.language || 'auto', languageInfo: i18n.info(),
       cleanLinks: settings.cleanLinks, gpc: settings.gpc, webrtcProtect: settings.webrtcProtect, preconnect: settings.preconnect,
       updateUrl: effectiveUpdateUrl(),
@@ -617,6 +622,54 @@ function discardTab(tab) {
   pushState();
 }
 
+// ------------------------------------------------------------------ Übersicht ohne KI (HyperSearch X)
+// Holt passende Texte aus Wikipedia und der Sofort-Antwort von DuckDuckGo und stellt daraus mit
+// answer.js die am besten passenden Sätze zusammen – kein KI-Modell, kein Schlüssel, nichts erfunden.
+async function webOverview(q, isPrivate) {
+  q = q.trim();
+  if (settings.overviewMode !== 'web' || q.replace(/\s+/g, '').length < 2) return null;
+  const lang = hyper.wikiLang(i18n.current().code);
+  const wiki = await hyperWiki(q).catch(() => ({ hits: [] }));
+  const titles = wiki.hits.slice(0, 4).map(h => h.title);
+  const region = lang === 'en' ? 'us-en' : `${lang}-${lang}`;
+  const [ex, ddg] = await Promise.all([
+    titles.length ? hyperGet(`https://${lang}.wikipedia.org/w/api.php?action=query&prop=extracts&exintro=1&explaintext=1&redirects=1&format=json&utf8=1&titles=${encodeURIComponent(titles.join('|'))}`).catch(() => null) : null,
+    isPrivate ? null : hyperGet(`https://api.duckduckgo.com/?q=${encodeURIComponent(q)}&format=json&no_html=1&skip_disambig=1&no_redirect=1&kl=${region}`).catch(() => null)
+  ]);
+  const docs = [];
+  if (ex && ex.query && ex.query.pages) {
+    const alias = new Map();
+    for (const m of [...(ex.query.normalized || []), ...(ex.query.redirects || [])]) alias.set(m.from, m.to);
+    const final = (t) => { let x = t; for (let i = 0; i < 3 && alias.has(x); i++) x = alias.get(x); return x; };
+    const pages = Object.values(ex.query.pages);
+    for (const t of titles) {
+      const pg = pages.find(p => p.title === final(t));
+      if (pg && pg.extract && !docs.some(d => d.title === pg.title)) {
+        docs.push({ title: String(pg.title), kind: 'wiki', text: String(pg.extract).slice(0, 6000),
+          url: `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(String(pg.title).replace(/ /g, '_'))}` });
+      }
+    }
+  }
+  if (ddg) {
+    const ddgUrl = 'https://duckduckgo.com/?q=' + encodeURIComponent(q);
+    if (ddg.Answer && typeof ddg.Answer === 'string' && ddg.Answer.length > 2) docs.push({ title: 'DuckDuckGo', kind: 'ddg', answer: true, text: ddg.Answer.slice(0, 800), url: ddgUrl });
+    if (ddg.AbstractText && !/wikipedia/i.test(ddg.AbstractSource || '')) {
+      docs.push({ title: `${ddg.Heading || q} – ${ddg.AbstractSource || 'DuckDuckGo'}`, kind: 'ddg', text: String(ddg.AbstractText).slice(0, 3000),
+        url: /^https:\/\//.test(ddg.AbstractURL || '') ? ddg.AbstractURL : ddgUrl });
+    }
+    if (ddg.Definition && !docs.some(d => d.text.includes(ddg.Definition))) {
+      docs.push({ title: `Definition – ${ddg.DefinitionSource || 'DuckDuckGo'}`, kind: 'ddg', text: String(ddg.Definition).slice(0, 800),
+        url: /^https:\/\//.test(ddg.DefinitionURL || '') ? ddg.DefinitionURL : ddgUrl });
+    }
+  }
+  const r = answer.build(q, docs);
+  if (!r) return null;
+  // Quellen fortlaufend nummerieren: nur die benutzten, als [1], [2], [3]
+  const num = new Map(r.used.map((di, i) => [di + 1, i + 1]));
+  const text = r.text.replace(/\[(\d+)\]/g, (m, n) => (num.has(Number(n)) ? `[${num.get(Number(n))}]` : ''));
+  return { text, sources: r.used.map(di => ({ title: docs[di].title, url: docs[di].url })), count: r.used.length };
+}
+
 // ------------------------------------------------------------------ KI-Übersicht (HyperSearch X, eigener API-Schlüssel)
 function aiKey() {
   const enc = settings.aiKeyEnc;
@@ -642,12 +695,12 @@ function setAiKey(key) {
 }
 function aiStatus() {
   const p = ai.PROVIDERS[settings.aiProvider] || ai.PROVIDERS.anthropic;
-  return { mode: settings.aiOverview, hasKey: !!settings.aiKeyEnc, provider: settings.aiProvider, name: p.name, company: p.company };
+  return { overview: settings.overviewMode, mode: settings.aiOverview, hasKey: !!settings.aiKeyEnc, provider: settings.aiProvider, name: p.name, company: p.company };
 }
 const aiRuns = new Map(); // webContents-ID → AbortController (neue Suche bricht die alte ab)
 async function aiOverview(sender, id, query, sources) {
   const st = aiStatus();
-  if (st.mode === 'off' || !st.hasKey) return { error: 'aus' };
+  if (st.overview !== 'ai' || st.mode === 'off' || !st.hasKey) return { error: 'aus' };
   const tab = tabs.find(t => t.view && t.view.webContents === sender);
   if (tab && tab.private) return { error: 'In privaten Tabs gibt es keine KI-Übersicht.' };
   const key = aiKey();
@@ -1810,6 +1863,7 @@ function setSetting(key, value) {
     case 'searchEngine': if (SEARCH_ENGINES[value]) { settings.searchEngine = value; lookChanged(); } break;
     case 'hyperWeb': if (WEB_ENGINES.includes(value)) settings.hyperWeb = value; break;
     case 'aiOverview': if (['auto', 'button', 'off'].includes(value)) settings.aiOverview = value; break;
+    case 'overviewMode': if (['web', 'ai', 'off'].includes(value)) settings.overviewMode = value; break;
     case 'aiProvider': if (ai.PROVIDERS[value]) settings.aiProvider = value; break;
     case 'aiKey': if (!setAiKey(String(value || ''))) return; break;
     case 'searchSuggest': settings.searchSuggest = !!value; break;
@@ -2438,7 +2492,7 @@ async function readerMode() {
 // ------------------------------------------------------------------ Sichern & Wiederherstellen
 const BACKUP_KEYS = ['accent', 'accentNormal', 'style', 'background', 'preferredAI', 'ramLimit', 'cpuLimit', 'netLimit',
   'autoSleep', 'adblock', 'ytSkip', 'camera', 'mic', 'autoPip', 'showBookmarkBar', 'freezeOnMinimize', 'restoreSession',
-  'httpsOnly', 'phishingProtect', 'scanDownloads', 'cloudScan', 'secureDns', 'blockThirdPartyCookies', 'fingerprintProtect', 'cleanLinks', 'gpc', 'webrtcProtect', 'preconnect', 'searchEngine', 'searchSuggest', 'hyperWeb', 'siteStyles', 'uiCss', 'aiOverview', 'aiProvider'];
+  'httpsOnly', 'phishingProtect', 'scanDownloads', 'cloudScan', 'secureDns', 'blockThirdPartyCookies', 'fingerprintProtect', 'cleanLinks', 'gpc', 'webrtcProtect', 'preconnect', 'searchEngine', 'searchSuggest', 'hyperWeb', 'siteStyles', 'uiCss', 'aiOverview', 'aiProvider', 'overviewMode'];
 async function backupData() {
   const r = await dialog.showSaveDialog(win, {
     title: 'Lesezeichen und Einstellungen sichern',
@@ -2642,6 +2696,7 @@ ipcMain.handle('internal', async (e, name, ...args) => {
     case 'look': return lookInfo();
     case 'hyper.info': return hyperInfo();
     case 'ai.status': return aiStatus();
+    case 'overview.web': { const t = tabs.find(x => x.view && x.view.webContents === e.sender); return webOverview(String(args[0] || '').slice(0, 300), !!(t && t.private)); }
     case 'ai.overview': return aiOverview(e.sender, String(args[0] || ''), String(args[1] || ''), Array.isArray(args[2]) ? args[2] : []);
     case 'ai.settings': { if (panel !== 'gx') togglePanel('gx'); setTimeout(() => uiView && uiView.webContents.executeJavaScript("document.getElementById('ai-card') && document.getElementById('ai-card').scrollIntoView({block:'center'})").catch(() => {}), 300); return true; }
     case 'design.get': return { sites: settings.siteStyles, ui: settings.uiCss };
@@ -3086,6 +3141,7 @@ app.whenReady().then(async () => {
       if (process.env.ELEKTRON_TEST === 'gx') togglePanel('gx');
       if (process.env.ELEKTRON_TEST === 'volt') voltTest();
       if (process.env.ELEKTRON_TEST === 'ki') voltAiTest();
+      if (process.env.ELEKTRON_TEST === 'web') voltWebTest();
       if (process.env.ELEKTRON_TEST === 'gaming') { togglePanel('gx'); setGamingMode(true); }
       if (process.env.ELEKTRON_TEST === 'split') { startSplit(tabs[tabs.length - 2].id); setSplitRatio(0.55); }
       if (process.env.ELEKTRON_TEST === 'float') { startSplit(tabs[tabs.length - 2].id); const ft = createTab(HOME, { activate: false }); setTimeout(() => floatTab(ft.id), 800); setTimeout(async () => { for (const f of floatsByBar.values()) console.log('FLOAT-BAR', f.bar.webContents.getURL(), await f.bar.webContents.executeJavaScript('document.querySelector("#fav") ? document.querySelector("#fav").naturalWidth : -1')); }, 6000); }
@@ -3438,6 +3494,7 @@ async function voltAiTest() {
   const wait = (ms) => new Promise(r => setTimeout(r, ms));
   const log = (...a) => console.log('KI-TEST', ...a);
   setSetting('searchEngine', 'hyper');
+  setSetting('overviewMode', 'ai');
   log('falscher-schluessel', setAiKey('kein schlüssel'));
   log('schluessel', setAiKey('sk-ant-api03-TESTTESTTESTTESTTESTTEST'), settings.aiProvider, !!settings.aiKeyEnc, aiKey().startsWith('sk-ant-'));
   log('status', JSON.stringify(aiStatus()), 'nicht-im-look', !JSON.stringify(lookInfo()).includes('TESTTEST'));
@@ -3487,6 +3544,53 @@ async function voltAiTest() {
   await uiView.webContents.executeJavaScript("document.getElementById('ai-card').scrollIntoView({block:'center'})");
   await wait(500);
   try { fs.writeFileSync(path.join(dir, 'ki-3.png'), (await uiView.webContents.capturePage()).toPNG()); } catch {}
+  log('fertig');
+  setTimeout(() => app.exit(0), 500);
+}
+
+// ------------------------------------------------------------------ Test Übersicht ohne KI (ELEKTRON_TEST=web, Antworten simuliert)
+async function voltWebTest() {
+  const dir = process.env.ELEKTRON_SHOTDIR || app.getPath('temp');
+  const wait = (ms) => new Promise(r => setTimeout(r, ms));
+  const log = (...a) => console.log('WEB-TEST', ...a);
+  setSetting('searchEngine', 'hyper');
+  log('modus', settings.overviewMode);
+  const urls = [];
+  hyperWiki = async () => ({ lang: 'en', total: 3, hits: [
+    { title: 'Rocket', snippet: 'A rocket is a vehicle that uses jet propulsion', url: 'https://en.wikipedia.org/wiki/Rocket' },
+    { title: 'Rocket engine', snippet: 'A rocket engine uses stored rocket propellants', url: 'https://en.wikipedia.org/wiki/Rocket_engine' },
+    { title: 'Saturn V', snippet: 'Saturn V was an American super heavy-lift launch vehicle', url: 'https://en.wikipedia.org/wiki/Saturn_V' }] });
+  hyperSummary = async () => null;
+  hyperGet = async (url) => {
+    urls.push(url.replace(/\?.*/, ''));
+    if (url.includes('prop=extracts')) return { query: { normalized: [], redirects: [], pages: {
+      1: { title: 'Rocket', extract: 'A rocket (from Italian: rocchetta, lit. "bobbin/spool") is a vehicle that uses jet propulsion to accelerate without using any surrounding air. A rocket engine produces thrust by reaction to exhaust expelled at high speed. Rockets carry all their propellant with them, so they also work in the vacuum of space. Rockets were first used in China in the 13th century.' },
+      2: { title: 'Rocket engine', extract: 'A rocket engine is a reaction engine that produces thrust by ejecting hot gas from a nozzle. Most rocket engines use the combustion of reactive chemicals to supply the necessary energy.' },
+      3: { title: 'Saturn V', extract: 'Saturn V was an American super heavy-lift launch vehicle developed by NASA. It carried astronauts to the Moon between 1969 and 1972.' } } } };
+    if (url.includes('duckduckgo')) return { Answer: '', AbstractText: 'A rocket is a vehicle propelled by a rocket engine.', AbstractSource: 'Britannica', AbstractURL: 'https://www.britannica.com/technology/rocket-jet-propulsion-device', Heading: 'Rocket' };
+    return {};
+  };
+  const t = createTab('elektron://start/search.html?q=' + encodeURIComponent('how does a rocket work'));
+  await wait(5000);
+  log('anfragen', JSON.stringify([...new Set(urls)]));
+  log('uebersicht', await t.view.webContents.executeJavaScript("document.getElementById('ai-title').textContent + ' | ' + document.getElementById('ai-by').textContent + ' | ' + document.getElementById('ai-body').innerText.replace(/\\n/g,' / ') + ' | quellen: ' + document.getElementById('ai-src').innerText.replace(/\\n/g,' ')"));
+  try { fs.writeFileSync(path.join(dir, 'web-1.png'), (await t.view.webContents.capturePage()).toPNG()); } catch {}
+  // Rechnung: keine Übersicht
+  t.view.webContents.loadURL('elektron://start/search.html?q=' + encodeURIComponent('2+2'));
+  await wait(2500);
+  log('rechnung-ohne-uebersicht', await t.view.webContents.executeJavaScript("document.getElementById('ai').hidden"));
+  // Aus
+  setSetting('overviewMode', 'off');
+  t.view.webContents.loadURL('elektron://start/search.html?q=rocket');
+  await wait(2500);
+  log('aus', await t.view.webContents.executeJavaScript("document.getElementById('ai').hidden"));
+  setSetting('overviewMode', 'web');
+  togglePanel('gx');
+  await wait(1200);
+  await uiView.webContents.executeJavaScript("document.getElementById('ai-card').scrollIntoView({block:'center'})");
+  await wait(500);
+  log('ki-block-versteckt', await uiView.webContents.executeJavaScript("document.getElementById('ai-sub').hidden"));
+  try { fs.writeFileSync(path.join(dir, 'web-2.png'), (await uiView.webContents.capturePage()).toPNG()); } catch {}
   log('fertig');
   setTimeout(() => app.exit(0), 500);
 }

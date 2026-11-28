@@ -857,3 +857,14 @@
 856	The AI service is currently overloaded.
 857	The AI didn't respond (error {0}).
 858	The AI didn't respond.
+859	Overview
+860	Overview in HyperSearch X
+861	Shows a short answer with sources at the top of the results page – like Google's “AI Overview”.
+862	Without AI
+863	Volt picks the best-matching sentences from Wikipedia and DuckDuckGo: free, no account, nothing made up.
+864	With AI (API)
+865	With AI, Claude or ChatGPT writes the answer. You need your own API key from Anthropic (console.anthropic.com) or OpenAI (platform.openai.com); each answer usually costs less than 1 cent there. Your search and the Wikipedia excerpts found are sent to the chosen provider.
+866	Put together automatically from the sources – without AI. Please check important info in the sources.
+867	Finding the right passages on the web …
+868	from 1 source · without AI
+869	from {0} sources · without AI
