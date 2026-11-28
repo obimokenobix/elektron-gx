@@ -81,3 +81,6 @@
 .hsx-ai-body p { margin: 0; color: var(--text-2); font-size: 15px; line-height: 1.6; }
 .hsx-ai-src:empty { display: none; }
 .hsx-ai-foot { margin-top: 12px; }
+
+/* 4.3: keine Karte mehr rechts – Treffer in einer Spalte */
+.hsx-grid { grid-template-columns: minmax(0, 1fr); max-width: 760px; }
