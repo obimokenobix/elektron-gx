@@ -1,0 +1,32 @@
+{
+  "port": 8080,
+  "maxPages": 200000,
+  "maxDepth": 4,
+  "concurrency": 6,
+  "hostDelaySec": 5,
+  "recrawlDays": 14,
+  "maxPageKB": 2048,
+  "timeoutMs": 15000,
+  "rateLimitPer10s": 40,
+  "languages": ["de", "en"],
+  "allowedDomains": [
+    "minecraft.wiki", "minecraft.net", "fandom.com", "wiki.gg",
+    "store.steampowered.com", "steamdb.info", "gog.com", "itch.io", "epicgames.com", "fortnite.com",
+    "roblox.com", "ea.com", "ubisoft.com", "blizzard.com", "riotgames.com", "leagueoflegends.com", "playvalorant.com",
+    "rockstargames.com", "nintendo.com", "playstation.com", "xbox.com", "nexusmods.com", "curseforge.com", "modrinth.com",
+    "gamestar.de", "pcgameshardware.de", "computerbase.de", "golem.de", "4players.de", "gamepro.de", "mein-mmo.de", "spieletipps.de", "chip.de",
+    "pcgamer.com", "ign.com", "gamespot.com", "eurogamer.net", "rockpapershotgun.com", "polygon.com", "kotaku.com", "pcgamingwiki.com",
+    "howlongtobeat.com", "protondb.com", "tomshardware.com", "techpowerup.com", "nvidia.com", "amd.com"
+  ],
+  "seeds": [
+    "https://minecraft.wiki/", "https://www.minecraft.net/de-de", "https://minecraft.fandom.com/de/wiki/Minecraft_Wiki",
+    "https://www.pcgamingwiki.com/wiki/Home", "https://store.steampowered.com/", "https://www.gog.com/de", "https://itch.io/",
+    "https://www.fortnite.com/", "https://create.roblox.com/docs", "https://www.roblox.com/", "https://www.leagueoflegends.com/de-de/",
+    "https://playvalorant.com/de-de/", "https://www.rockstargames.com/de/", "https://www.nexusmods.com/", "https://modrinth.com/",
+    "https://www.gamestar.de/", "https://www.pcgameshardware.de/", "https://www.computerbase.de/", "https://www.golem.de/specials/games/",
+    "https://www.4players.de/", "https://www.gamepro.de/", "https://mein-mmo.de/", "https://www.spieletipps.de/",
+    "https://www.pcgamer.com/", "https://www.ign.com/", "https://www.gamespot.com/", "https://www.eurogamer.net/",
+    "https://www.rockpapershotgun.com/", "https://www.polygon.com/", "https://howlongtobeat.com/", "https://www.protondb.com/",
+    "https://www.techpowerup.com/", "https://www.tomshardware.com/", "https://www.nvidia.com/de-de/geforce/news/"
+  ]
+}

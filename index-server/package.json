@@ -1,0 +1,13 @@
+{
+  "name": "hypersearch-index",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Eigener Suchindex für HyperSearch X im Volt-Browser – Crawler, Index und Such-Schnittstelle",
+  "main": "src/server.js",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --no-warnings src/server.js",
+    "test": "node --no-warnings test/test.js"
+  },
+  "license": "MIT"
+}

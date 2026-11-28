@@ -121,7 +121,33 @@
     if (id === showId) { p.textContent = s.extract; boxBody.classList.remove('loading'); }
   }
 
+  // ---------------------------------------------------------------- Web-Treffer aus dem eigenen HyperSearch-Index
+  async function runWeb(q) {
+    const box = $('webres');
+    if (!info.index) { box.hidden = true; return; }
+    let r = null;
+    try { r = await api.invoke('hyper.web', q, 1); } catch {}
+    if (qEl.value.trim() !== q && query !== q) return;
+    if (!r || !r.results.length) { box.hidden = true; return; }
+    $('wcount').textContent = `Web · ${r.total.toLocaleString(LOC())} Treffer`;
+    $('wlist').replaceChildren(...r.results.map(h => {
+      const d = el('div', 'hit');
+      d.setAttribute('data-no-i18n', '');
+      const a = el('a', null, h.title);
+      a.href = h.url;
+      let path = '';
+      try { path = decodeURI(new URL(h.url).pathname).replace(/\/$/, '').split('/').filter(Boolean).slice(0, 3).join(' › '); } catch {}
+      const u = el('div', 'u', h.host + (path ? ' › ' + path : ''));
+      const p = el('p');
+      highlight(p, h.snippet, q);
+      d.append(a, u, p);
+      return d;
+    }));
+    box.hidden = false;
+  }
+
   async function run(q) {
+    runWeb(q);
     const t0 = performance.now();
     const c = calc(q);
     if (c !== null) {

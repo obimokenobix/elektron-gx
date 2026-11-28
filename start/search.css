@@ -84,3 +84,6 @@
 
 /* 4.3: keine Karte mehr rechts – Treffer in einer Spalte */
 .hsx-grid { grid-template-columns: minmax(0, 1fr); max-width: 760px; }
+
+/* Web-Treffer aus dem eigenen Index */
+#webres { margin-bottom: 22px; }

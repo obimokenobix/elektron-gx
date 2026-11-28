@@ -87,6 +87,7 @@ const DEFAULTS = {
   searchEngine: 'duckduckgo', // google | duckduckgo | brave | startpage | hyper (HyperSearch X)
   hyperWeb: 'duckduckgo',  // HyperSearch X: Suchmaschine für „Im ganzen Web suchen“
   overviewMode: 'web',     // Übersicht oben in HyperSearch X (Wikipedia-Karte): web | off
+  indexUrl: '',            // eigener HyperSearch-Index (index-server/), z. B. https://suche.deinedomain.at
   searchMigrated: true,
   searchSuggest: true,
   gpc: true,
@@ -384,7 +385,7 @@ function snapshot() {
       httpsOnly: settings.httpsOnly, phishingProtect: settings.phishingProtect, scanDownloads: settings.scanDownloads, cloudScan: settings.cloudScan,
       secureDns: settings.secureDns, blockThirdPartyCookies: settings.blockThirdPartyCookies, fingerprintProtect: settings.fingerprintProtect,
       searchEngine: settings.searchEngine, searchEngineName: engine().name, searchSuggest: settings.searchSuggest, hyperWeb: settings.hyperWeb,
-      overviewMode: settings.overviewMode,
+      overviewMode: settings.overviewMode, indexUrl: settings.indexUrl,
       language: settings.language || 'auto', languageInfo: i18n.info(),
       cleanLinks: settings.cleanLinks, gpc: settings.gpc, webrtcProtect: settings.webrtcProtect, preconnect: settings.preconnect,
       updateUrl: effectiveUpdateUrl(),
@@ -1760,6 +1761,13 @@ function setSetting(key, value) {
     case 'searchEngine': if (SEARCH_ENGINES[value]) { settings.searchEngine = value; lookChanged(); } break;
     case 'hyperWeb': if (WEB_ENGINES.includes(value)) settings.hyperWeb = value; break;
     case 'overviewMode': if (['web', 'off'].includes(value)) settings.overviewMode = value; break;
+    case 'indexUrl': {
+      const v = cleanIndexUrl(value);
+      if (v === null) { toast('Bitte eine Adresse mit https:// eingeben, z. B. https://suche.deinedomain.at'); return; }
+      settings.indexUrl = v; indexCache.clear();
+      if (v) indexStats().then(st => toast(st ? `Suchindex verbunden – ${st.documents.toLocaleString(i18n.current().code)} Seiten` : 'Suchindex gespeichert, aber gerade nicht erreichbar')).catch(() => {});
+      break;
+    }
     case 'searchSuggest': settings.searchSuggest = !!value; break;
     case 'gpc': settings.gpc = !!value; break;
     case 'maxSecurity': settings.maxSecurity = !!value; break;
@@ -2386,7 +2394,7 @@ async function readerMode() {
 // ------------------------------------------------------------------ Sichern & Wiederherstellen
 const BACKUP_KEYS = ['accent', 'accentNormal', 'style', 'background', 'preferredAI', 'ramLimit', 'cpuLimit', 'netLimit',
   'autoSleep', 'adblock', 'ytSkip', 'camera', 'mic', 'autoPip', 'showBookmarkBar', 'freezeOnMinimize', 'restoreSession',
-  'httpsOnly', 'phishingProtect', 'scanDownloads', 'cloudScan', 'secureDns', 'blockThirdPartyCookies', 'fingerprintProtect', 'cleanLinks', 'gpc', 'webrtcProtect', 'preconnect', 'searchEngine', 'searchSuggest', 'hyperWeb', 'siteStyles', 'uiCss', 'overviewMode'];
+  'httpsOnly', 'phishingProtect', 'scanDownloads', 'cloudScan', 'secureDns', 'blockThirdPartyCookies', 'fingerprintProtect', 'cleanLinks', 'gpc', 'webrtcProtect', 'preconnect', 'searchEngine', 'searchSuggest', 'hyperWeb', 'siteStyles', 'uiCss', 'overviewMode', 'indexUrl'];
 async function backupData() {
   const r = await dialog.showSaveDialog(win, {
     title: 'Lesezeichen und Einstellungen sichern',
@@ -2595,6 +2603,7 @@ ipcMain.handle('internal', async (e, name, ...args) => {
     case 'hyper.resolve': { const u = toURL(String(args[0] || '').slice(0, 2000)); return u && /^(https?:|elektron:\/\/start\/)/i.test(u) ? (hyper.calc(String(args[0])) !== null ? 'elektron://start/search.html?q=' + encodeURIComponent(String(args[0]).trim()) : u) : null; }
     case 'hyper.setWeb': if (WEB_ENGINES.includes(args[0])) { settings.hyperWeb = args[0]; saveSettings(); } return hyperInfo();
     case 'hyper.wiki': return hyperWiki(String(args[0] || '').slice(0, 300));
+    case 'hyper.web': return indexSearch(String(args[0] || '').slice(0, 200), Number(args[1]) || 1);
     case 'hyper.summary': return hyperSummary(String(args[0] || '').slice(0, 300));
     case 'steam.games': return extras.steamGames();
     case 'steam.play': {
@@ -2681,6 +2690,7 @@ function hyperInfo() {
   return {
     lang: hyper.wikiLang(i18n.current().code),
     overview: settings.overviewMode,
+    index: !!settings.indexUrl,
     web: settings.hyperWeb,
     engines: WEB_ENGINES.map(k => ({ id: k, name: SEARCH_ENGINES[k].name, url: SEARCH_ENGINES[k].url })),
     extra: [['yt', 'YouTube'], ['map', 'Karte'], ['gh', 'GitHub'], ['st', 'Steam']].map(([k, n]) => ({ id: k, name: n, url: hyper.BANGS[k].url })),
@@ -2696,6 +2706,50 @@ async function hyperGet(url) {
   if (hyperCache.size > 200) hyperCache.delete(hyperCache.keys().next().value);
   return p;
 }
+// ------------------------------------------------------------------ Eigener Suchindex (index-server/)
+function cleanIndexUrl(v) {
+  v = String(v || '').trim().replace(/\/+$/, '');
+  if (!v) return '';
+  try {
+    const u = new URL(v);
+    const local = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(u.hostname);
+    if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) return null;
+    if (u.username || u.password || u.search || u.hash) return null;
+    return u.origin + u.pathname.replace(/\/+$/, '');
+  } catch { return null; }
+}
+const indexCache = new Map();
+async function indexGet(pathAndQuery) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 6000);
+  try {
+    const r = await mainSes.fetch(settings.indexUrl + pathAndQuery, { signal: ctrl.signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return await r.json();
+  } finally { clearTimeout(t); }
+}
+async function indexStats() {
+  if (!settings.indexUrl) return null;
+  try { const s = await indexGet('/stats'); return { documents: Number(s.documents) || 0, queued: Number(s.queued) || 0 }; } catch { return null; }
+}
+async function indexSearch(q, page) {
+  if (!settings.indexUrl || !q.trim()) return null;
+  const lang = hyper.wikiLang(i18n.current().code);
+  const key = `${q}|${page}|${lang}`;
+  if (indexCache.has(key)) return indexCache.get(key);
+  const d = await indexGet(`/search?q=${encodeURIComponent(q)}&page=${page}&lang=${encodeURIComponent(lang)}`);
+  // Antwort des Servers prüfen: nur Text und echte Web-Adressen weitergeben
+  const results = (Array.isArray(d.results) ? d.results : []).slice(0, 20).map(r => {
+    let url = '';
+    try { const u = new URL(String(r.url)); if (/^https?:$/.test(u.protocol)) url = u.href; } catch {}
+    return url ? { title: String(r.title || url).slice(0, 200), url, host: new URL(url).hostname.replace(/^www\./, ''), snippet: String(r.snippet || '').slice(0, 320) } : null;
+  }).filter(Boolean);
+  const out = { total: Number(d.total) || results.length, results };
+  indexCache.set(key, out);
+  if (indexCache.size > 200) indexCache.delete(indexCache.keys().next().value);
+  return out;
+}
+
 async function hyperWiki(q) {
   if (!q.trim()) return { total: 0, hits: [] };
   const lang = hyper.wikiLang(i18n.current().code);
@@ -3032,6 +3086,7 @@ app.whenReady().then(async () => {
       if (process.env.ELEKTRON_TEST === 'gx') togglePanel('gx');
       if (process.env.ELEKTRON_TEST === 'volt') voltTest();
       if (process.env.ELEKTRON_TEST === 'web') voltWebTest();
+      if (process.env.ELEKTRON_TEST === 'index') voltIndexTest();
       if (process.env.ELEKTRON_TEST === 'gaming') { togglePanel('gx'); setGamingMode(true); }
       if (process.env.ELEKTRON_TEST === 'split') { startSplit(tabs[tabs.length - 2].id); setSplitRatio(0.55); }
       if (process.env.ELEKTRON_TEST === 'float') { startSplit(tabs[tabs.length - 2].id); const ft = createTab(HOME, { activate: false }); setTimeout(() => floatTab(ft.id), 800); setTimeout(async () => { for (const f of floatsByBar.values()) console.log('FLOAT-BAR', f.bar.webContents.getURL(), await f.bar.webContents.executeJavaScript('document.querySelector("#fav") ? document.querySelector("#fav").naturalWidth : -1')); }, 6000); }
@@ -3406,6 +3461,28 @@ async function voltWebTest() {
   await uiView.webContents.executeJavaScript("document.getElementById('ai-card').scrollIntoView({block:'center'})");
   await wait(500);
   try { fs.writeFileSync(path.join(dir, 'web-2.png'), (await uiView.webContents.capturePage()).toPNG()); } catch {}
+  log('fertig');
+  setTimeout(() => app.exit(0), 500);
+}
+
+// ------------------------------------------------------------------ Test eigener Suchindex (ELEKTRON_TEST=index, ELEKTRON_INDEX=http://127.0.0.1:…)
+async function voltIndexTest() {
+  const dir = process.env.ELEKTRON_SHOTDIR || app.getPath('temp');
+  const wait = (ms) => new Promise(r => setTimeout(r, ms));
+  const log = (...a) => console.log('INDEX-TEST', ...a);
+  setSetting('searchEngine', 'hyper');
+  log('ungueltig-abgelehnt', cleanIndexUrl('http://fremd.example') === null, cleanIndexUrl('https://user:pw@x.at') === null, cleanIndexUrl('https://suche.x.at/') === 'https://suche.x.at');
+  setSetting('indexUrl', process.env.ELEKTRON_INDEX);
+  log('gespeichert', settings.indexUrl, 'stats', JSON.stringify(await indexStats()));
+  hyperWiki = async () => ({ lang: 'de', total: 0, hits: [] });
+  const t = createTab('elektron://start/search.html?q=' + encodeURIComponent('minecraft redstone'));
+  await wait(4000);
+  log('web', await t.view.webContents.executeJavaScript("document.getElementById('webres').hidden + ' | ' + document.getElementById('wcount').textContent + ' | ' + [...document.querySelectorAll('#wlist .hit a')].map(a => a.textContent + ' <' + a.href + '>').join(' ; ')"));
+  try { fs.writeFileSync(path.join(dir, 'index-1.png'), (await t.view.webContents.capturePage()).toPNG()); } catch {}
+  setSetting('indexUrl', '');
+  t.view.webContents.reload();
+  await wait(2500);
+  log('ohne-index-versteckt', await t.view.webContents.executeJavaScript("document.getElementById('webres').hidden"));
   log('fertig');
   setTimeout(() => app.exit(0), 500);
 }

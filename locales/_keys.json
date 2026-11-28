@@ -870,5 +870,13 @@
 "aus 1 Quelle · ohne KI",
 "aus {0} Quellen · ohne KI",
 "Zeigt oben auf der Suchseite die passende Erklärung aus Wikipedia – Titel, kurze Einordnung und ein Absatz. Ohne KI, ohne Konto, kostenlos.",
-"An"
+"An",
+"Eigener Suchindex",
+"Adresse deines HyperSearch-Index-Servers. Dann zeigt HyperSearch X auch Web-Treffer aus deinem eigenen Index. Anleitung zum Einrichten: index-server/README.md im Volt-Projekt auf GitHub.",
+"Server-Adresse",
+"Quelle: HyperSearch-Index",
+"Web · {0} Treffer",
+"Bitte eine Adresse mit https:// eingeben, z. B. https://suche.deinedomain.at",
+"Suchindex verbunden – {0} Seiten",
+"Suchindex gespeichert, aber gerade nicht erreichbar"
 ]

@@ -521,6 +521,8 @@ function renderLanguage() {
 }
 $('#lang-btn').addEventListener('click', () => gx.cmd('openLanguages'));
 $('#design-btn').addEventListener('click', () => gx.cmd('openInternal', 'design'));
+$('#index-url-save').addEventListener('click', () => gx.cmd('setSetting', 'indexUrl', $('#index-url').value.trim()));
+$('#index-url').addEventListener('keydown', (e) => { if (e.key === 'Enter') gx.cmd('setSetting', 'indexUrl', $('#index-url').value.trim()); });
 
 
 function renderStyle() {
@@ -643,6 +645,7 @@ function renderPanel() {
   sw.querySelectorAll('.swatch').forEach(b => b.classList.toggle('active', b.dataset.color.toLowerCase() === s.accent.toLowerCase()));
   const v = state.versions;
   $('#about').textContent = `Volt ${v.app} · Chromium ${v.chrome}`;
+  if (document.activeElement !== $('#index-url')) $('#index-url').value = s.indexUrl || '';
 }
 
 // ---------------------------------------------------------------- Statistik & Diagramme

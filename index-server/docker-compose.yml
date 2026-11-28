@@ -1,0 +1,26 @@
+# Startet den Index und davor Caddy, das automatisch ein HTTPS-Zertifikat für deine Domain holt.
+# Start:  DOMAIN=suche.deinedomain.at docker compose up -d
+services:
+  index:
+    build: .
+    restart: unless-stopped
+    volumes:
+      - indexdata:/data
+    expose:
+      - "8080"
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - DOMAIN=${DOMAIN:?Bitte DOMAIN=suche.deinedomain.at setzen}
+    command: caddy reverse-proxy --from ${DOMAIN} --to index:8080
+    volumes:
+      - caddydata:/data
+    depends_on:
+      - index
+volumes:
+  indexdata:
+  caddydata:
