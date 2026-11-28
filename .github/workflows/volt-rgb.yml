@@ -84,6 +84,19 @@ jobs:
           $proc = Get-Process VoltRGB -ErrorAction SilentlyContinue
           if (!$proc) { throw "Volt RGB ist nach dem Start nicht gelaufen (abgestürzt?)" }
           Write-Host "Volt RGB läuft (PID $($proc.Id))"
+          # Bildschirmfoto mit Tastendrücken (für die Kontrolle)
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          New-Item -ItemType Directory -Force shots | Out-Null
+          [System.Windows.Forms.SendKeys]::SendWait("hal")
+          Start-Sleep -Milliseconds 350
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("$PWD/shots/app.png")
+          Start-Sleep 2
+          $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("$PWD/shots/app-ruhig.png")
           $proc | Stop-Process -Force
           Remove-AppxPackage $p.PackageFullName
 
@@ -94,6 +107,13 @@ jobs:
           & $iscc "/DMyVersion=${{ steps.ver.outputs.version }}" installer/VoltRGB.iss
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup fehlgeschlagen" }
           Get-ChildItem out | Format-Table Name, Length
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Bildschirmfotos
+          path: volt-rgb/shots/*.png
+          if-no-files-found: ignore
 
       - uses: actions/upload-artifact@v4
         with:
