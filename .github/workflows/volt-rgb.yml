@@ -108,20 +108,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup fehlgeschlagen" }
           Get-ChildItem out | Format-Table Name, Length
 
-      - name: Bildschirmfotos auf Branch ci-shots legen (nur Test-Branches)
-        if: always() && github.ref != 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if (!(Test-Path shots/app.png)) { exit 0 }
-          $d = "$env:RUNNER_TEMP/shots-repo"
-          New-Item -ItemType Directory -Force $d | Out-Null
-          Copy-Item shots/*.png $d
-          Set-Location $d
-          git init -q; git checkout -q -b ci-shots; git add .
-          git -c user.name=ci -c user.email=noreply@users.noreply.github.com commit -qm "Bildschirmfotos"
-          git push -q -f "https://x-access-token:$env:GH_TOKEN@github.com/$env:GITHUB_REPOSITORY" ci-shots
-
       - uses: actions/upload-artifact@v4
         if: always()
         with:

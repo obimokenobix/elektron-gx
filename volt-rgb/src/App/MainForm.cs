@@ -222,14 +222,14 @@ sealed class MainForm : Form
     {
         var line = new Panel { Bounds = new Rectangle(16, 598, 968, 1), BackColor = Theme.Line };
         Controls.Add(line);
-        _help.Bounds = new Rectangle(16, 606, 600, 66);
+        _help.Bounds = new Rectangle(16, 606, 612, 66);
         _help.Font = Theme.Font(9f);
         _help.ForeColor = Theme.Muted;
         _help.BackColor = Color.Transparent;
         Controls.Add(_help);
 
-        _openrgb.Text = "OpenRGB mitbenutzen";
-        _openrgb.Bounds = new Rectangle(626, 610, 190, 30);
+        _openrgb.Text = "OpenRGB nutzen";
+        _openrgb.Bounds = new Rectangle(640, 610, 176, 30);
         _openrgb.CheckedChanged += (_, _) => { _s.UseOpenRgb = _openrgb.Checked; _orgb.Enabled = _openrgb.Checked; Apply(); RefreshDevices(); };
         Controls.Add(_openrgb);
 
