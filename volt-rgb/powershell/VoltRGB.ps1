@@ -132,6 +132,7 @@ public static class VoltRgbPs
         lock (Gate)
         {
             if (!Down.Add(vk)) return;
+            if (baseFrom == null) { baseFrom = BaseColor; baseTo = BaseColor; }
             lastPress = now;
             Presses.Enqueue(now);
             if (Cycle)
