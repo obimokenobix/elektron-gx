@@ -133,27 +133,30 @@
     }
     target.append(line.slice(last));
   }
+  // Antwort wie eine Lexikon-Karte zeigen: Titel, graue Einordnung, ein Absatz
+  const LABEL = /^\**\s*([\p{L}]{3,12})\s*\**\s*:\s*/u;
+  function parseCard(text) {
+    const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+    let title = '', subtitle = '';
+    if (lines[0] && LABEL.test(lines[0])) title = lines.shift().replace(LABEL, '');
+    if (lines[0] && LABEL.test(lines[0])) subtitle = lines.shift().replace(LABEL, '');
+    const body = lines.map(l => l.replace(/^[-•*]\s+/, '')).join(' ');
+    const clean = (t) => t.replace(/\s*\[\d{1,2}\]/g, '').replace(/\*\*/g, '').replace(/\s+/g, ' ').trim();
+    return { title: clean(title), subtitle: clean(subtitle), body: clean(body) };
+  }
   function renderAi(loading) {
+    if (loading && !aiRun.text.includes('\n')) return; // Titel kommt noch
+    const c = parseCard(aiRun.text);
     aiBody.replaceChildren();
-    let ul = null;
-    for (const raw of aiRun.text.split(/\n+/)) {
-      const line = raw.trim();
-      if (!line) continue;
-      const li = line.match(/^[-•*]\s+(.*)$/);
-      if (li) { if (!ul) { ul = el('ul'); ul.setAttribute('data-no-i18n', ''); aiBody.append(ul); } const x = el('li'); inline(x, li[1]); ul.append(x); }
-      else { ul = null; const p = el('p'); p.setAttribute('data-no-i18n', ''); inline(p, line); aiBody.append(p); }
-    }
+    const box = el('div');
+    box.setAttribute('data-no-i18n', '');
+    if (c.title) box.append(el('h2', 'hsx-ai-h', c.title));
+    if (c.subtitle) box.append(el('div', 'hsx-ai-subt', c.subtitle));
+    if (c.body) box.append(el('p', null, c.body));
+    aiBody.append(box);
     aiBody.classList.toggle('loading', !!loading);
   }
-  function renderAiSources() {
-    const cited = new Set([...aiRun.text.matchAll(/\[(\d{1,2})\]/g)].map(m => Number(m[1]) - 1));
-    $('ai-src').replaceChildren(...aiRun.sources.map((s, i) => [s, i]).filter(([, i]) => cited.has(i)).map(([s, i]) => {
-      const a = el('a');
-      a.href = s.url; a.title = s.title;
-      a.append(el('b', null, String(i + 1)), s.title);
-      return a;
-    }));
-  }
+  function renderAiSources() { $('ai-src').replaceChildren(); }
   function startAi(q, sources) {
     aiRun = { id: Math.random().toString(36).slice(2), text: '', sources };
     $('ai-go').hidden = true;
@@ -187,17 +190,18 @@
     try { r = await api.invoke('overview.web', q); } catch {}
     if (aiRun !== run) return;
     if (!r || !r.text) { aiBox.hidden = true; return; }
-    run.sources = r.sources;
+    if (!r.subtitle) r.subtitle = '';
     $('ai-by').textContent = r.count === 1 ? 'aus 1 Quelle · ohne KI' : `aus ${r.count} Quellen · ohne KI`;
+    const full = `TITEL: ${r.title}\nUNTERTITEL: ${r.subtitle || ''}\n\n${r.text}`;
     // Wort für Wort aufbauen – wie eine KI, nur schneller
-    const parts = r.text.match(/\S+\s*/g) || [];
+    const parts = full.match(/\S+\s*/g) || [];
     for (let i = 0; i < parts.length && aiRun === run; i += 3) {
       run.text += parts.slice(i, i + 3).join('');
       renderAi(true);
       await new Promise(res => setTimeout(res, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 18));
     }
     if (aiRun !== run) return;
-    run.text = r.text;
+    run.text = full;
     renderAi(false);
     renderAiSources();
   }

@@ -47,6 +47,7 @@
 
 **Neu in 4.2 – Übersicht ohne KI**
 
+- **4.2.1:** Übersicht (mit und ohne KI) im Stil der Wikipedia-Karte: Titel, kurze Einordnung, ein Absatz – ohne Stichpunkte und Nummern
 - **Übersicht ohne KI** (`answer.js`, Standard): HyperSearch X holt mehrere passende Wikipedia-Artikel und die Sofort-Antwort von DuckDuckGo und stellt daraus die passendsten Sätze mit Quellen [1], [2] zusammen – erscheint wie eine KI-Antwort, braucht aber kein Konto und keinen Schlüssel und erfindet nichts
 - GX Control → Design → „Übersicht in HyperSearch X“: Ohne KI / Mit KI (API) / Aus. Wer schon einen KI-Schlüssel eingetragen hatte, behält die KI-Übersicht
 

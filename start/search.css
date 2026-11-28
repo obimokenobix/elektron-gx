@@ -70,3 +70,14 @@
 .hsx-ai-src a b { color: var(--accent); }
 .hsx-ai-src a:hover { color: var(--text); border-color: var(--text-3); }
 .hsx-ai-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; color: var(--text-3); font-size: 12px; }
+
+/* Übersicht im Stil der Wikipedia-Karte */
+.hsx-ai { background: var(--card); border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line)); }
+.hsx-ai-head { margin-bottom: 2px; }
+.hsx-ai-title { font-size: 12px; font-weight: 600; color: var(--text-3); }
+.hsx-ai-title svg { width: 14px; height: 14px; }
+.hsx-ai-h { margin: 0 0 2px; font-size: 24px; line-height: 1.25; font-weight: 800; color: var(--text); }
+.hsx-ai-subt { color: var(--text-3); font-size: 14px; margin-bottom: 10px; }
+.hsx-ai-body p { margin: 0; color: var(--text-2); font-size: 15px; line-height: 1.6; }
+.hsx-ai-src:empty { display: none; }
+.hsx-ai-foot { margin-top: 12px; }
