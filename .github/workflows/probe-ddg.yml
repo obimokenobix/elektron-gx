@@ -1,0 +1,26 @@
+name: Probe DDG
+on:
+  push:
+    branches: [probe-ddg]
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Seiten holen
+        run: |
+          mkdir out && cd out
+          UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36'
+          for q in xiaomi "ticket buchen" "minecraft"; do
+            f=$(echo "$q" | tr ' ' '_')
+            curl -s -A "$UA" -H 'Content-Type: application/x-www-form-urlencoded' -H 'Referer: https://html.duckduckgo.com/' \
+              --data-urlencode "q=$q" --data "kl=at-de" https://html.duckduckgo.com/html/ -o "ddg_$f.html" -w "$q %{http_code} %{size_download}\n"
+            sleep 2
+          done
+          curl -s "https://www.wikidata.org/w/api.php?action=wbgetentities&sites=dewiki&titles=Xiaomi&props=claims&format=json" -o wd_xiaomi.json -w "wd %{http_code} %{size_download}\n"
+          ls -la
+      - name: Auf Branch legen
+        run: |
+          cd out && git init -q && git checkout -q -b ci-probe && git add . && git -c user.name=ci -c user.email=noreply@users.noreply.github.com commit -qm probe
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-probe
