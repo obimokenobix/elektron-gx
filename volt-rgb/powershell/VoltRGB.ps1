@@ -51,7 +51,7 @@ if (-not $Test -and $TestSekunden -eq 0) {
     Zeile '  [OK] Ornata V3 X gefunden' 'Green'
 
     try {
-        $null = Invoke-RestMethod -Uri 'http://localhost:54235/razer/chromasdk' -TimeoutSec 3
+        $null = Invoke-RestMethod -Uri 'http://127.0.0.1:54235/razer/chromasdk' -TimeoutSec 5
         Zeile '  [OK] Razer Synapse läuft' 'Green'
     }
     catch {
@@ -206,7 +206,7 @@ public static class VoltRgbPs
         req.ServicePoint.Expect100Continue = false;
         req.KeepAlive = true;
         req.Method = method;
-        req.Timeout = 1500;
+        req.Timeout = 3000;
         req.ContentType = "application/json";
         if (body != null)
         {
@@ -269,10 +269,17 @@ public static class VoltRgbPs
             string app = "{\"title\":\"Volt RGB\",\"description\":\"Licht-Effekte fuer die Razer Ornata V3 X\"," +
                          "\"author\":{\"name\":\"Johannes\",\"contact\":\"https://github.com/obimokenobix\"}," +
                          "\"device_supported\":[\"keyboard\"],\"category\":\"application\"}";
-            string res = Http("POST", "http://localhost:54235/razer/chromasdk", app);
+            // 127.0.0.1 zuerst: "localhost" probiert unter Windows oft erst IPv6 und läuft dann in die Zeitgrenze
+            string res = null, host = null, lastErr = "";
+            foreach (string h in new[] { "127.0.0.1", "localhost" })
+            {
+                try { res = Http("POST", "http://" + h + ":54235/razer/chromasdk", app); host = h; break; }
+                catch (Exception e) { lastErr = e.Message; }
+            }
+            if (res == null) throw new Exception(lastErr);
             Match m = Regex.Match(res, "\"uri\"\\s*:\\s*\"([^\"]+)\"");
             if (!m.Success) { Log("Synapse-Antwort ohne Sitzung: " + res, ConsoleColor.Red); return false; }
-            sessionUri = m.Groups[1].Value.TrimEnd('/');
+            sessionUri = m.Groups[1].Value.TrimEnd('/').Replace("://localhost:", "://" + host + ":");
             Log("Mit Razer Synapse verbunden (" + sessionUri + ")", ConsoleColor.Green);
             Thread.Sleep(1500); // Synapse braucht kurz
             return true;
