@@ -25,7 +25,8 @@ param(
     [ValidateRange(0, 100)][int]$Helligkeit = 100,
     [ValidateRange(0, 100)][int]$Grundleuchten = 40,
     [ValidateRange(1, 10)][int]$Tempo = 5,
-    [switch]$Test   # nur für den automatischen Test: rechnet ein paar Farben und beendet sich
+    [switch]$Test,          # nur für den automatischen Test: rechnet ein paar Farben und beendet sich
+    [int]$TestSekunden = 0  # nur für den automatischen Test: ohne Tastatur-Prüfung N Sekunden laufen
 )
 
 $ErrorActionPreference = 'Stop'
@@ -38,7 +39,7 @@ Zeile '  >> Volt RGB  -  Razer Ornata V3 X' 'Magenta'
 Zeile '  ---------------------------------' 'DarkGray'
 
 # ── Tastatur prüfen: nur die Ornata V3 X ──────────────────────────────────────
-if (-not $Test) {
+if (-not $Test -and $TestSekunden -eq 0) {
     $ornata = Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue |
         Where-Object { $_.InstanceId -match 'VID_1532&PID_(0294|02A2)' -or $_.FriendlyName -match 'Ornata V3 X' }
     if (-not $ornata) {
@@ -202,6 +203,8 @@ public static class VoltRgbPs
     static string Http(string method, string url, string body)
     {
         var req = (HttpWebRequest)WebRequest.Create(url);
+        req.ServicePoint.Expect100Continue = false;
+        req.KeepAlive = true;
         req.Method = method;
         req.Timeout = 1500;
         req.ContentType = "application/json";
@@ -212,9 +215,51 @@ public static class VoltRgbPs
             using (var s = req.GetRequestStream()) s.Write(data, 0, data.Length);
         }
         else if (method != "GET" && method != "DELETE") req.ContentLength = 0;
-        using (var res = (HttpWebResponse)req.GetResponse())
-        using (var rd = new System.IO.StreamReader(res.GetResponseStream()))
-            return rd.ReadToEnd();
+        try
+        {
+            using (var res = (HttpWebResponse)req.GetResponse())
+            using (var rd = new System.IO.StreamReader(res.GetResponseStream()))
+                return rd.ReadToEnd();
+        }
+        catch (WebException ex)
+        {
+            string detail = ex.Message;
+            var r = ex.Response as HttpWebResponse;
+            if (r != null)
+            {
+                try { using (var rd = new System.IO.StreamReader(r.GetResponseStream())) detail = (int)r.StatusCode + " " + rd.ReadToEnd(); }
+                catch { detail = ((int)r.StatusCode).ToString(); }
+            }
+            throw new Exception(method + " " + url.Substring(url.LastIndexOf('/')) + " -> " + detail);
+        }
+    }
+
+    static string lastLog = "";
+    static void Log(string text, ConsoleColor color)
+    {
+        if (text == lastLog) return;
+        lastLog = text;
+        lock (Gate)
+        {
+            var old = Console.ForegroundColor;
+            Console.ForegroundColor = color;
+            Console.WriteLine("  [" + DateTime.Now.ToString("HH:mm:ss") + "] " + text);
+            Console.ForegroundColor = old;
+        }
+    }
+
+    static string Grid(int bgr)
+    {
+        // 6 x 22 Felder – die Ornata V3 X nimmt daraus ihre eine Farbe
+        string cell = bgr.ToString();
+        var row = new System.Text.StringBuilder("[");
+        for (int c = 0; c < 22; c++) { if (c > 0) row.Append(','); row.Append(cell); }
+        row.Append(']');
+        string r = row.ToString();
+        var sb = new System.Text.StringBuilder("[");
+        for (int i = 0; i < 6; i++) { if (i > 0) sb.Append(','); sb.Append(r); }
+        sb.Append(']');
+        return sb.ToString();
     }
 
     static bool Connect()
@@ -226,12 +271,13 @@ public static class VoltRgbPs
                          "\"device_supported\":[\"keyboard\"],\"category\":\"application\"}";
             string res = Http("POST", "http://localhost:54235/razer/chromasdk", app);
             Match m = Regex.Match(res, "\"uri\"\\s*:\\s*\"([^\"]+)\"");
-            if (!m.Success) return false;
+            if (!m.Success) { Log("Synapse-Antwort ohne Sitzung: " + res, ConsoleColor.Red); return false; }
             sessionUri = m.Groups[1].Value.TrimEnd('/');
-            Thread.Sleep(1000); // Synapse braucht kurz
+            Log("Mit Razer Synapse verbunden (" + sessionUri + ")", ConsoleColor.Green);
+            Thread.Sleep(1500); // Synapse braucht kurz
             return true;
         }
-        catch { return false; }
+        catch (Exception ex) { Log("Synapse nicht erreichbar: " + ex.Message, ConsoleColor.Red); return false; }
     }
 
     public static string Status = "";
@@ -239,16 +285,14 @@ public static class VoltRgbPs
 
     static void LightLoop()
     {
-        int last = -1;
-        double lastSent = 0, lastBeat = 0;
+        int last = -1, sent = 0, errors = 0;
+        double lastSent = 0, lastBeat = 0, lastStatic = 0, lastReport = 0;
         while (running)
         {
             double now = Now;
             if (sessionUri == null)
             {
-                Status = "Verbinde mit Razer Synapse ...";
                 if (!Connect()) { Thread.Sleep(2000); continue; }
-                Status = "Leuchtet";
                 lastBeat = Now;
             }
             try
@@ -256,12 +300,32 @@ public static class VoltRgbPs
                 int bgr = ToBgr(Render(now));
                 if (bgr != last || now - lastSent > 0.8)
                 {
-                    Http("PUT", sessionUri + "/keyboard", "{\"effect\":\"CHROMA_STATIC\",\"param\":{\"color\":" + bgr + "}}");
-                    last = bgr; lastSent = now;
+                    string res = Http("PUT", sessionUri + "/keyboard", "{\"effect\":\"CHROMA_CUSTOM\",\"param\":" + Grid(bgr) + "}");
+                    if (res.IndexOf("\"result\":0") < 0 && res.IndexOf("\"result\": 0") < 0)
+                        Log("Synapse meldet bei CUSTOM: " + res, ConsoleColor.Yellow);
+                    last = bgr; lastSent = now; sent++;
+                }
+                if (now - lastStatic > 1)
+                {
+                    string res = Http("PUT", sessionUri + "/keyboard", "{\"effect\":\"CHROMA_STATIC\",\"param\":{\"color\":" + bgr + "}}");
+                    if (res.IndexOf("\"result\":0") < 0 && res.IndexOf("\"result\": 0") < 0)
+                        Log("Synapse meldet bei STATIC: " + res, ConsoleColor.Yellow);
+                    lastStatic = now;
                 }
                 if (now - lastBeat > 1) { Http("PUT", sessionUri + "/heartbeat", null); lastBeat = now; }
+                if (now - lastReport > 5)
+                {
+                    Log("Läuft: " + sent + " Farben geschickt, " + errors + " Fehler, jetzt #" + (bgr & 255).ToString("X2") + ((bgr >> 8) & 255).ToString("X2") + ((bgr >> 16) & 255).ToString("X2"), ConsoleColor.DarkGray);
+                    lastReport = now;
+                }
             }
-            catch { sessionUri = null; Status = "Verbindung verloren – neuer Versuch ..."; }
+            catch (Exception ex)
+            {
+                errors++;
+                Log("Fehler: " + ex.Message, ConsoleColor.Red);
+                sessionUri = null;
+                Thread.Sleep(1000);
+            }
             double wait = 1.0 / 30 - (Now - now);
             if (wait > 0) Thread.Sleep(TimeSpan.FromSeconds(wait));
         }
@@ -289,14 +353,23 @@ public static class VoltRgbPs
         return CallNextHookEx(hook, nCode, wParam, lParam);
     }
 
-    public static void Run()
+    public static void Run(int seconds)
     {
+        ServicePointManager.Expect100Continue = false;
+        ServicePointManager.UseNagleAlgorithm = false;
         running = true;
         var t = new Thread(LightLoop);
         t.IsBackground = true;
         t.Start();
         proc = OnKey;
         hook = SetWindowsHookEx(13, proc, GetModuleHandle(null), 0);
+        if (seconds > 0)
+        {
+            var timer = new System.Windows.Forms.Timer();
+            timer.Interval = seconds * 1000;
+            timer.Tick += delegate { timer.Stop(); Application.ExitThread(); };
+            timer.Start();
+        }
         Application.Run(); // wartet auf Tasten, bis das Fenster geschlossen wird
         running = false;
         UnhookWindowsHookEx(hook);
@@ -313,6 +386,7 @@ public static class VoltRgbPs
             if (i % 2 == 0) { KeyDown(65 + i, t); KeyUp(65 + i); }
             sb.Append(ToBgr(Render(t + 0.05)).ToString("X6")).Append(' ');
         }
+        if (Grid(255).Length < 100) throw new Exception("Raster falsch");
         return sb.ToString().Trim();
     }
 }
@@ -339,4 +413,4 @@ if ($Test) {
 Zeile "  Effekt: $Effekt   Farbwechsel: $Farbwechsel   Helligkeit: $Helligkeit%" 'Cyan'
 Zeile '  Tipp los! Zum Beenden dieses Fenster schließen (oder Strg+C).' 'Gray'
 Zeile ''
-[VoltRgbPs]::Run()
+[VoltRgbPs]::Run($TestSekunden)
