@@ -1,0 +1,140 @@
+# Baut Volt RGB (Licht-App nur für die Razer Ornata V3 X) auf Windows und erstellt VoltRGB-Setup.exe.
+# Privat: Das Ergebnis kommt in einen ENTWURF-Release (nicht öffentlich sichtbar) und als Build-Artefakt.
+name: Volt RGB
+
+on:
+  push:
+    paths: ['volt-rgb/**', '.github/workflows/volt-rgb.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: volt-rgb
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Version lesen
+        id: ver
+        run: |
+          $v = (Get-Content version.txt -Raw).Trim()
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Effekt-Test
+        run: |
+          foreach ($e in 'Blitz','Hitze','Atmen','Regenbogen','Statisch') {
+            dotnet run --project test/Preview/Preview.csproj -c Release -- $e 1 3 "$env:RUNNER_TEMP/$e.txt"
+            if ($LASTEXITCODE -ne 0) { throw "Effekt-Test $e fehlgeschlagen" }
+          }
+
+      - name: PowerShell-Version testen (Windows PowerShell 5.1)
+        shell: cmd
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File powershell\VoltRGB.ps1 -Test || exit /b 1
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File powershell\VoltRGB.ps1 -Effekt Hitze -Test || exit /b 1
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File powershell\VoltRGB.ps1 -Effekt Regenbogen -Test || exit /b 1
+
+      - name: PowerShell-Version mit nachgebautem Synapse testen
+        run: |
+          $log = "$env:RUNNER_TEMP/synapse.log"
+          $p = Start-Process python -ArgumentList 'test/fake_synapse.py', $log -PassThru -WindowStyle Hidden
+          Start-Sleep 2
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File powershell/VoltRGB.ps1 -TestSekunden 6
+          Stop-Process $p -ErrorAction SilentlyContinue
+          Get-Content $log | Select-Object -First 6
+          $custom = (Select-String -Path $log -Pattern 'CHROMA_CUSTOM').Count
+          $static = (Select-String -Path $log -Pattern 'CHROMA_STATIC').Count
+          $beat = (Select-String -Path $log -Pattern 'heartbeat').Count
+          Write-Host "CUSTOM: $custom  STATIC: $static  Herzschlag: $beat"
+          if ($custom -lt 3 -or $static -lt 2 -or $beat -lt 2) { throw "Bei Synapse ist zu wenig angekommen" }
+          if (Select-String -Path $log -Pattern 'ABGELEHNT' -Quiet) { throw "Synapse-Nachbau hat Anfragen wegen falscher Host-Adresse abgelehnt" }
+
+      - name: App bauen
+        run: |
+          dotnet publish src/App/VoltRGB.csproj -c Release -r win-x64 --self-contained true `
+            -p:Version=${{ steps.ver.outputs.version }} -o pkg
+          if ($LASTEXITCODE -ne 0) { throw "Build fehlgeschlagen" }
+          if (!(Test-Path pkg/VoltRGB.exe)) { throw "VoltRGB.exe fehlt" }
+          Remove-Item pkg/*.pdb -ErrorAction SilentlyContinue
+
+      - name: Setup.exe bauen
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc "/DMyVersion=${{ steps.ver.outputs.version }}" installer/VoltRGB.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup fehlgeschlagen" }
+          Get-ChildItem out | Format-Table Name, Length
+
+      - name: Test – installieren, starten, tippen
+        run: |
+          Start-Process out/VoltRGB-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\Volt RGB\VoltRGB.exe'
+          if (!(Test-Path $exe)) { throw "Nicht installiert: $exe fehlt" }
+          $run = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name VoltRGB -ErrorAction SilentlyContinue).VoltRGB
+          Write-Host "Autostart: $run"
+          Start-Process $exe
+          Start-Sleep 6
+          $proc = Get-Process VoltRGB -ErrorAction SilentlyContinue
+          if (!$proc) { throw "Volt RGB ist nach dem Start nicht gelaufen (abgestürzt?)" }
+          Write-Host "Volt RGB läuft (PID $($proc.Id))"
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          New-Item -ItemType Directory -Force shots | Out-Null
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          [System.Windows.Forms.SendKeys]::SendWait("h")
+          Start-Sleep -Milliseconds 120
+          $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("$PWD/shots/app.png")
+          Start-Sleep 2
+          $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("$PWD/shots/app-ruhig.png")
+          $proc | Stop-Process -Force
+          $unins = Join-Path $env:LOCALAPPDATA 'Programs\Volt RGB\unins000.exe'
+          Start-Process $unins -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          Start-Sleep 3
+          if (Test-Path $exe) { throw "Deinstallation hat VoltRGB.exe nicht entfernt" }
+          Write-Host "Deinstallation ok"
+
+      - name: Bildschirmfotos auf Branch ci-shots legen (nur Test-Branches)
+        if: always() && github.ref != 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if (!(Test-Path shots/app.png)) { exit 0 }
+          $d = "$env:RUNNER_TEMP/shots-repo"
+          New-Item -ItemType Directory -Force $d | Out-Null
+          Copy-Item shots/*.png $d
+          Set-Location $d
+          git init -q; git checkout -q -b ci-shots; git add .
+          git -c user.name=ci -c user.email=noreply@users.noreply.github.com commit -qm "Bildschirmfotos"
+          git push -q -f "https://x-access-token:$env:GH_TOKEN@github.com/$env:GITHUB_REPOSITORY" ci-shots
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VoltRGB-${{ steps.ver.outputs.version }}
+          path: volt-rgb/out/VoltRGB-Setup.exe
+
+      - name: Privater Entwurf-Release (nicht öffentlich)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "volt-rgb-privat-v${{ steps.ver.outputs.version }}"
+          $existing = gh api "repos/$env:GITHUB_REPOSITORY/releases" --jq ".[] | select(.tag_name == \`"$tag\`") | .id"
+          if ($existing) {
+            gh release upload $tag out/VoltRGB-Setup.exe --clobber -R $env:GITHUB_REPOSITORY
+          } else {
+            gh release create $tag out/VoltRGB-Setup.exe --draft -R $env:GITHUB_REPOSITORY `
+              --title "Volt RGB ${{ steps.ver.outputs.version }} (privat)" --notes "Privater Entwurf – nur für Johannes."
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Entwurf-Release fehlgeschlagen" }
