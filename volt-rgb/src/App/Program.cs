@@ -18,7 +18,7 @@ static class Program
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
 
-        var hidden = args.Contains("--tray") || Autostart.StartedByWindows();
+        var hidden = args.Contains("--tray");
         var form = new MainForm(hidden);
 
         var listener = new Thread(() =>

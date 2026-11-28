@@ -244,7 +244,6 @@ sealed class FlatButton : VControl
 sealed class KeyboardPreview : VControl
 {
     readonly Engine _engine;
-    readonly LayoutSurface _surface = new();
     readonly Rgb[] _buf;
     readonly System.Windows.Forms.Timer _timer;
     RectangleF[] _rects = Array.Empty<RectangleF>();
@@ -253,7 +252,7 @@ sealed class KeyboardPreview : VControl
     public KeyboardPreview(Engine engine)
     {
         _engine = engine;
-        _buf = new Rgb[_surface.LampCount];
+        _buf = new Rgb[VoltRgb.Layout.Keys.Count];
         _timer = new System.Windows.Forms.Timer { Interval = 33 };
         _timer.Tick += (_, _) => { if (Visible && FindForm()?.WindowState != FormWindowState.Minimized) Invalidate(); };
         _timer.Start();
@@ -297,8 +296,11 @@ sealed class KeyboardPreview : VControl
             using var p = new Pen(Theme.Line);
             g.DrawPath(p, path);
         }
+        using (var cf = Theme.Font(8f, FontStyle.Bold))
+            TextRenderer.DrawText(g, "RAZER ORNATA V3 X", cf, new Point(22, Height - 24), Color.FromArgb(70, 70, 84));
 
-        _engine.Render(_surface, Clock.Now, _buf);
+        var one = _engine.Render(Clock.Now);
+        Array.Fill(_buf, one);
         using var font = Theme.Font(Math.Max(6f, _scale * 2.3f), FontStyle.Bold);
 
         // Leuchten unter den Tasten

@@ -1,23 +1,20 @@
-# Volt RGB
+# Volt RGB (privat)
 
-Kostenlose Windows-App, die RGB-Tastaturen beim Tippen leuchten lässt – mit **Spinnennetz**, **Welle**, **Glühen**, **Statisch**, **Atmen** und **Regenbogen**, in jeder Farbe oder mit Farbwechsel bei jedem Tastendruck.
+Johannes' eigene Licht-App für **genau eine Tastatur: die Razer Ornata V3 X**. Andere Tastaturen werden absichtlich nicht unterstützt.
 
-**Download:** https://obimokenobix.github.io/elektron-gx/volt-rgb.html
+Die Ornata V3 X hat nur **eine Lichtzone** – die ganze Tastatur leuchtet immer in einer Farbe. Deshalb reagieren alle Effekte mit der ganzen Tastatur:
+
+| Effekt | Was passiert |
+|---|---|
+| Blitz | Jeder Tastendruck lässt die Tastatur aufblitzen (mit Farbwechsel: jede Taste eine neue Farbe) |
+| Hitze | Je schneller du tippst, desto heißer: Blau → Grün → Gelb → Rot |
+| Atmen, Regenbogen, Statisch, Aus | wie der Name sagt |
 
 ## So funktioniert's
 
-- **Windows „Dynamische Beleuchtung“** (Windows 11): Volt RGB steuert jede Tastatur, die Windows dort anzeigt. Damit das Licht auch im Hintergrund (z. B. beim Spielen) läuft, unter *Einstellungen → Personalisierung → Dynamische Beleuchtung → Hintergrund-Lichtsteuerung* „Volt RGB“ ganz nach oben ziehen.
-- **OpenRGB** (optional): Steht die Tastatur nicht in den Windows-Einstellungen, [OpenRGB](https://openrgb.org) installieren und den SDK-Server starten. Volt RGB verbindet sich automatisch mit `127.0.0.1:6742`.
-- Die Tastatur braucht RGB pro Taste. Die App merkt sich nur, *welche* Taste gerade gedrückt wurde (damit das Licht dort startet), und speichert oder verschickt nichts.
+- Erkennt die Ornata V3 X über die USB-Kennung (Razer `VID_1532`, `PID_0294` bzw. `PID_02A2`) oder den Gerätenamen.
+- Steuert das Licht über **Razer Synapse** (offizielle Chroma-Schnittstelle auf `localhost:54235`). In Windows muss „Dynamische Beleuchtung“ dafür aus sein.
+- Ersatzweg: OpenRGB (SDK-Server), ebenfalls nur für die Ornata V3 X.
+- Merkt sich nur, *dass* eine Taste gedrückt wurde – nichts wird gespeichert oder verschickt.
 
-## Aufbau
-
-| Ordner | Inhalt |
-|---|---|
-| `src/Core` | Effekt-Engine (ohne Windows-Abhängigkeit, testbar) und deutsches Tastatur-Layout |
-| `src/App` | WinForms-App: Oberfläche, Tasten-Hook, Dynamische Beleuchtung (`Windows.Devices.Lights.LampArray`), OpenRGB |
-| `package` | MSIX-Manifest mit `com.microsoft.windows.lighting`-Erweiterung (nötig für Hintergrund-Licht) |
-| `installer` | Inno-Setup-Skript: trägt das Paket-Zertifikat ein und installiert das MSIX |
-| `test` | Vorschau-Renderer für die Effekte |
-
-Neue Version: Nummer in `version.txt` erhöhen und auf `main` pushen – der Workflow *Volt RGB* baut und veröffentlicht `VoltRGB-Setup.exe` als Release `volt-rgb-vX`.
+Gebaut wird über den Workflow *Volt RGB*; das Ergebnis landet als **Entwurf-Release** (nicht öffentlich).

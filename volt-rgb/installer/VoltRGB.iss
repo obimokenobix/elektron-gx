@@ -1,82 +1,70 @@
-; Installer für Volt RGB: vertraut dem Zertifikat des App-Pakets und installiert dann das Paket (MSIX).
-; Das Paket ist nötig, damit Windows Volt RGB unter „Hintergrund-Lichtsteuerung“ anzeigt.
+; Installer für Volt RGB (nur für die Razer Ornata V3 X).
+; Installiert nur für den aktuellen Benutzer – keine Admin-Rechte nötig.
 
 #ifndef MyVersion
-  #define MyVersion "1.0.0"
+  #define MyVersion "1.1.0"
 #endif
 
 [Setup]
 AppId={{7B3E2C1A-5D4F-4E8B-9A61-2F0C9D7E4B35}
 AppName=Volt RGB
 AppVersion={#MyVersion}
-AppPublisher=Elektron
-AppPublisherURL=https://obimokenobix.github.io/elektron-gx/volt-rgb.html
-DefaultDirName={autopf}\Volt RGB
+AppVerName=Volt RGB {#MyVersion}
+AppPublisher=Johannes
+DefaultDirName={localappdata}\Programs\Volt RGB
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 DisableReadyPage=yes
-PrivilegesRequired=admin
-Uninstallable=no
-CreateAppDir=no
+PrivilegesRequired=lowest
 OutputDir=..\out
 OutputBaseFilename=VoltRGB-Setup
 SetupIconFile=..\assets\app.ico
+UninstallDisplayIcon={app}\VoltRGB.exe
+UninstallDisplayName=Volt RGB
 WizardStyle=modern
-WizardSizePercent=100
 Compression=lzma2/max
 SolidCompression=yes
 MinVersion=10.0.19041
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+CloseApplications=force
 
 [Languages]
 Name: "de"; MessagesFile: "compiler:Languages\German.isl"
 
 [Messages]
-de.WelcomeLabel2=Volt RGB bringt Spinnennetz-, Wellen- und Regenbogen-Licht auf deine Tastatur.%n%nKlick auf „Installieren“.
-de.FinishedLabel=Volt RGB ist installiert. Du findest es im Startmenü.%n%nTipp: Unter Windows-Einstellungen → Personalisierung → Dynamische Beleuchtung „Volt RGB“ ganz nach oben ziehen.
+de.WelcomeLabel2=Volt RGB bringt Blitz-, Hitze-, Atem- und Regenbogen-Licht auf deine Razer Ornata V3 X.%n%nKlick auf „Installieren“.
+
+[Tasks]
+Name: "desktop"; Description: "Symbol auf dem Desktop"; Flags: unchecked
 
 [Files]
-Source: "..\out\VoltRGB.msix"; DestDir: "{tmp}"; Flags: deleteafterinstall
-Source: "..\out\VoltRGB.cer"; DestDir: "{tmp}"; Flags: deleteafterinstall
+Source: "..\pkg\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+
+[Icons]
+Name: "{autoprograms}\Volt RGB"; Filename: "{app}\VoltRGB.exe"
+Name: "{autodesktop}\Volt RGB"; Filename: "{app}\VoltRGB.exe"; Tasks: desktop
+
+[Registry]
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "VoltRGB"; \
+  ValueData: """{app}\VoltRGB.exe"" --tray"; Flags: uninsdeletevalue
 
 [Run]
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
-  Parameters: "-NoProfile -WindowStyle Hidden -Command ""$p = Get-AppxPackage -Name Elektron.VoltRGB; if ($p) {{ Start-Process ('shell:AppsFolder\' + $p.PackageFamilyName + '!VoltRGB') }"""; \
-  Description: "Volt RGB jetzt starten"; Flags: postinstall nowait skipifsilent runasoriginaluser runhidden
+Filename: "{app}\VoltRGB.exe"; Description: "Volt RGB jetzt starten"; Flags: postinstall nowait skipifsilent
+
+[UninstallRun]
+Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM VoltRGB.exe"; Flags: runhidden; RunOnceId: "StopVoltRGB"
 
 [Code]
-function RunPs(const Cmd: String; AsUser: Boolean; var Code: Integer): Boolean;
-var
-  Params: String;
-begin
-  Params := '-NoProfile -ExecutionPolicy Bypass -Command "' + Cmd + '"';
-  if AsUser then
-    Result := ExecAsOriginalUser(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Params, '', SW_HIDE, ewWaitUntilTerminated, Code)
-  else
-    Result := Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Params, '', SW_HIDE, ewWaitUntilTerminated, Code);
-end;
-
-procedure CurStepChanged(CurStep: TSetupStep);
+procedure StopApp();
 var
   Code: Integer;
-  Log: String;
 begin
-  if CurStep <> ssPostInstall then Exit;
-  Log := ExpandConstant('{tmp}\voltrgb-install.log');
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM VoltRGB.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
 
-  WizardForm.StatusLabel.Caption := 'Zertifikat wird eingetragen …';
-  RunPs('Import-Certificate -FilePath ''' + ExpandConstant('{tmp}\VoltRGB.cer') +
-        ''' -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null', False, Code);
-
-  WizardForm.StatusLabel.Caption := 'Volt RGB wird installiert …';
-  Log := ExpandConstant('{localappdata}\VoltRGB-install.log');
-  if not RunPs('try { Get-Process VoltRGB -ErrorAction SilentlyContinue | Stop-Process -Force; ' +
-               'Add-AppxPackage -Path ''' + ExpandConstant('{tmp}\VoltRGB.msix') + ''' -ForceApplicationShutdown -ErrorAction Stop; exit 0 } ' +
-               'catch { $_ | Out-File -FilePath ''' + Log + '''; exit 1 }', True, Code) or (Code <> 0) then
-  begin
-    MsgBox('Volt RGB konnte nicht installiert werden.' + #13#10 + #13#10 +
-           'Details stehen in:' + #13#10 + Log + #13#10 + #13#10 +
-           'Tipp: Windows 10 (2004) oder neuer wird gebraucht, Windows 11 für Licht im Hintergrund.', mbError, MB_OK);
-  end;
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  StopApp();
+  Result := '';
 end;
