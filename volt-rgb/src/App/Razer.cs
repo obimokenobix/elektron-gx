@@ -58,10 +58,10 @@ static class Ornata
 /// </summary>
 sealed class ChromaClient : IDisposable
 {
-    const string Root = "http://localhost:54235/razer/chromasdk";
-    readonly HttpClient _http = new() { Timeout = TimeSpan.FromMilliseconds(1500) };
+    static readonly string[] Hosts = { "127.0.0.1", "localhost" }; // IPv4 zuerst (localhost probiert oft erst IPv6)
+    readonly HttpClient _http = new() { Timeout = TimeSpan.FromMilliseconds(3000) };
     string? _uri;
-    double _ready, _lastBeat, _retryAt;
+    double _ready, _lastBeat, _retryAt, _lastStatic;
 
     public bool Connected => _uri != null;
     public string? LastError { get; private set; }
@@ -80,16 +80,29 @@ sealed class ChromaClient : IDisposable
                 ["device_supported"] = new JsonArray("keyboard"),
                 ["category"] = "application",
             };
-            using var req = new HttpRequestMessage(HttpMethod.Post, Root)
+            string? body = null, host = null;
+            Exception? last = null;
+            foreach (var h in Hosts)
             {
-                Content = new StringContent(app.ToJsonString(), Encoding.UTF8, "application/json"),
-            };
-            using var res = _http.Send(req);
-            res.EnsureSuccessStatusCode();
-            var json = JsonNode.Parse(res.Content.ReadAsStringAsync().GetAwaiter().GetResult());
+                try
+                {
+                    using var req = new HttpRequestMessage(HttpMethod.Post, $"http://{h}:54235/razer/chromasdk")
+                    {
+                        Content = new StringContent(app.ToJsonString(), Encoding.UTF8, "application/json"),
+                    };
+                    using var res = _http.Send(req);
+                    res.EnsureSuccessStatusCode();
+                    body = res.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+                    host = h;
+                    break;
+                }
+                catch (Exception ex) { last = ex; }
+            }
+            if (body == null) throw last ?? new InvalidOperationException("Synapse nicht erreichbar");
+            var json = JsonNode.Parse(body);
             var uri = json?["uri"]?.GetValue<string>();
             if (string.IsNullOrEmpty(uri)) throw new InvalidOperationException("Synapse hat keine Sitzung zurückgegeben");
-            _uri = uri.TrimEnd('/');
+            _uri = uri.TrimEnd('/').Replace("://localhost:", $"://{host}:");
             _ready = now + 1.0; // Synapse braucht kurz, bis die Sitzung bereit ist
             _lastBeat = now;
             LastError = null;
@@ -118,7 +131,14 @@ sealed class ChromaClient : IDisposable
         try
         {
             var bgr = c.R8 | (c.G8 << 8) | (c.B8 << 16); // Chroma erwartet Blau-Grün-Rot
-            var ok = Put("/keyboard", "{\"effect\":\"CHROMA_STATIC\",\"param\":{\"color\":" + bgr + "}}");
+            var row = "[" + string.Join(",", Enumerable.Repeat(bgr, 22)) + "]";
+            var grid = "[" + string.Join(",", Enumerable.Repeat(row, 6)) + "]";
+            var ok = Put("/keyboard", "{\"effect\":\"CHROMA_CUSTOM\",\"param\":" + grid + "}");
+            if (now - _lastStatic > 1)
+            {
+                ok &= Put("/keyboard", "{\"effect\":\"CHROMA_STATIC\",\"param\":{\"color\":" + bgr + "}}");
+                _lastStatic = now;
+            }
             if (!ok) throw new InvalidOperationException("Synapse hat die Farbe abgelehnt");
             Heartbeat(now);
             return true;

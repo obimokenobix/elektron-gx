@@ -44,6 +44,20 @@ jobs:
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File powershell\VoltRGB.ps1 -Effekt Hitze -Test || exit /b 1
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File powershell\VoltRGB.ps1 -Effekt Regenbogen -Test || exit /b 1
 
+      - name: PowerShell-Version mit nachgebautem Synapse testen
+        run: |
+          $log = "$env:RUNNER_TEMP/synapse.log"
+          $p = Start-Process python -ArgumentList 'test/fake_synapse.py', $log -PassThru -WindowStyle Hidden
+          Start-Sleep 2
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File powershell/VoltRGB.ps1 -TestSekunden 6
+          Stop-Process $p -ErrorAction SilentlyContinue
+          Get-Content $log | Select-Object -First 6
+          $custom = (Select-String -Path $log -Pattern 'CHROMA_CUSTOM').Count
+          $static = (Select-String -Path $log -Pattern 'CHROMA_STATIC').Count
+          $beat = (Select-String -Path $log -Pattern 'heartbeat').Count
+          Write-Host "CUSTOM: $custom  STATIC: $static  Herzschlag: $beat"
+          if ($custom -lt 3 -or $static -lt 2 -or $beat -lt 2) { throw "Bei Synapse ist zu wenig angekommen" }
+
       - name: App bauen
         run: |
           dotnet publish src/App/VoltRGB.csproj -c Release -r win-x64 --self-contained true `
