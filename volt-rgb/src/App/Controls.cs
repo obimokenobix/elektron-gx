@@ -264,10 +264,10 @@ sealed class KeyboardPreview : VControl
     void Layouts()
     {
         var pad = 26f;
-        _scale = (float)Math.Min((Width - pad * 2) / Layout.Width, (Height - pad * 2) / Layout.Height);
-        var ox = (Width - (float)Layout.Width * _scale) / 2;
-        var oy = (Height - (float)Layout.Height * _scale) / 2;
-        _rects = Layout.Keys.Select(k => new RectangleF(ox + (float)k.X * _scale + 2.5f, oy + (float)k.Y * _scale + 2.5f,
+        _scale = (float)Math.Min((Width - pad * 2) / VoltRgb.Layout.Width, (Height - pad * 2) / VoltRgb.Layout.Height);
+        var ox = (Width - (float)VoltRgb.Layout.Width * _scale) / 2;
+        var oy = (Height - (float)VoltRgb.Layout.Height * _scale) / 2;
+        _rects = VoltRgb.Layout.Keys.Select(k => new RectangleF(ox + (float)k.X * _scale + 2.5f, oy + (float)k.Y * _scale + 2.5f,
             (float)k.W * _scale - 5, (float)k.H * _scale - 5)).ToArray();
     }
 
@@ -276,7 +276,7 @@ sealed class KeyboardPreview : VControl
         for (int i = 0; i < _rects.Length; i++)
         {
             if (!_rects[i].Contains(e.Location)) continue;
-            var vk = Layout.Keys[i].Vk;
+            var vk = VoltRgb.Layout.Keys[i].Vk;
             _engine.KeyDown(vk, Clock.Now);
             _engine.KeyUp(vk);
             break;
@@ -328,7 +328,7 @@ sealed class KeyboardPreview : VControl
             using (var b = new SolidBrush(Color.FromArgb(22, 22, 27))) g.FillPath(b, path);
             using (var b = new SolidBrush(Color.FromArgb((int)(Math.Max(c.R, Math.Max(c.G, c.B)) * 70), col))) g.FillPath(b, path);
             using (var p = new Pen(Color.FromArgb(Math.Max(40, (int)(Math.Max(c.R, Math.Max(c.G, c.B)) * 255)), col), 1.6f)) g.DrawPath(p, path);
-            var label = Layout.Keys[i].Label;
+            var label = VoltRgb.Layout.Keys[i].Label;
             if (label.Length > 0)
             {
                 var tc = Color.FromArgb(Math.Min(255, col.R + 40), Math.Min(255, col.G + 40), Math.Min(255, col.B + 40));

@@ -73,7 +73,7 @@ sealed class LampArrayDevice : IOutputDevice
     public event Action? AvailabilityChanged;
     public string Name { get; }
     public string Source => "Windows";
-    public bool IsKeyboard => _la.LampArrayKind is LampArrayKind.Keyboard or LampArrayKind.Keypad;
+    public bool IsKeyboard => _la.LampArrayKind == LampArrayKind.Keyboard;
     public Rgb[] Buffer { get; }
     public int LampCount => _xs.Length;
     public double LampX(int i) => _xs[i];
