@@ -51,15 +51,12 @@ if (-not $Test -and $TestSekunden -eq 0) {
     Zeile '  [OK] Ornata V3 X gefunden' 'Green'
 
     try {
-        $null = Invoke-RestMethod -Uri 'http://127.0.0.1:54235/razer/chromasdk' -TimeoutSec 5
+        $null = Invoke-RestMethod -Uri 'http://localhost:54235/razer/chromasdk' -TimeoutSec 5
         Zeile '  [OK] Razer Synapse läuft' 'Green'
     }
     catch {
-        Zeile '  [X] Razer Synapse antwortet nicht.' 'Red'
-        Zeile '    1) Razer Synapse installieren und starten (mit dem Modul "Chroma")'
-        Zeile '    2) Einstellungen → Personalisierung → Dynamische Beleuchtung → AUSschalten'
-        Read-Host '  Enter zum Schließen'
-        exit 1
+        Zeile '  [!] Razer Synapse antwortet noch nicht - ich versuche es weiter.' 'Yellow'
+        Zeile '      Falls es so bleibt: Razer Synapse starten und "Dynamische Beleuchtung" in Windows AUSschalten.'
     }
 }
 
@@ -205,6 +202,8 @@ public static class VoltRgbPs
         var req = (HttpWebRequest)WebRequest.Create(url);
         req.ServicePoint.Expect100Continue = false;
         req.KeepAlive = true;
+        var u = new Uri(url);
+        if (u.Host == "127.0.0.1") req.Host = "localhost:" + u.Port; // Synapse nimmt nur "localhost" an
         req.Method = method;
         req.Timeout = 3000;
         req.ContentType = "application/json";
