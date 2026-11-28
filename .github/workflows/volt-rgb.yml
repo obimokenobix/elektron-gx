@@ -37,6 +37,13 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Effekt-Test $e fehlgeschlagen" }
           }
 
+      - name: PowerShell-Version testen (Windows PowerShell 5.1)
+        shell: cmd
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File powershell\VoltRGB.ps1 -Test || exit /b 1
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File powershell\VoltRGB.ps1 -Effekt Hitze -Test || exit /b 1
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File powershell\VoltRGB.ps1 -Effekt Regenbogen -Test || exit /b 1
+
       - name: App bauen
         run: |
           dotnet publish src/App/VoltRGB.csproj -c Release -r win-x64 --self-contained true `
