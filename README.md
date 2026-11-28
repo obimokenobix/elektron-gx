@@ -45,6 +45,11 @@
 - **Willkommensseite beim ersten Start** mit empfohlenen Erweiterungen (Malwarebytes Browser Guard, Bitwarden, optional Avast) zum Ankreuzen
 - **Automatische Updates** über GitHub Releases; als Standardbrowser auswählbar
 
+**Neu in 4.1 – KI-Übersicht**
+
+- **KI-Übersicht in HyperSearch X** (`ai.js`): kurze Antwort mit Quellen oben auf der Suchseite – wie „AI Overview“ bei Google. Mit eigenem API-Schlüssel von Anthropic (Claude Haiku 5.5) oder OpenAI (gpt-6-luna), live Wort für Wort, mit Verweisen [1] auf die Wikipedia-Treffer
+- Einstellbar in GX Control → Design → „KI-Übersicht“: Anbieter, Automatisch / Auf Knopfdruck / Aus. Der Schlüssel wird mit Windows verschlüsselt (`safeStorage`) gespeichert und nie in Sicherungen übernommen; private Tabs bekommen keine KI-Übersicht
+
 **Neu in 4.0 – Volt**
 
 - **Neuer Name: Volt** – mit neuem Logo. Lesezeichen, Verlauf, Einstellungen und Standardbrowser-Eintrag bleiben erhalten, Updates laufen nahtlos weiter (die Programmdatei heißt intern weiterhin `Elektron.exe`)
@@ -167,6 +172,7 @@ Neue Chromium-Sicherheitsupdates kommen durch eine neuere Electron-Version: `npm
 - `installer.nsh` – Registrierung als Browser bei Windows
 - `hashscan.js` – zweiter Virenscanner (Malware Hash Registry, nur Fingerabdruck per DNS)
 - `hyper.js` – HyperSearch X: Rechner, Abkürzungen (!yt …), Wikipedia-Sprache
+- `ai.js` – KI-Übersicht für HyperSearch X (Claude/ChatGPT mit eigenem API-Schlüssel, Streaming)
 - `preload-ui.js` – sichere Brücke zwischen Oberfläche und Hauptprozess
 - `preload-float.js`, `ui/float.*` – Leiste der schwebenden Fenster
 - `ui/` – Browser-Oberfläche (Tabs, Adressleiste, Seitenleiste, GX Control)

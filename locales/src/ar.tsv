@@ -826,3 +826,34 @@
 825	+ Volt yellow
 826	+ Bahnschrift font
 827	+ No glow
+828	AI Overview
+829	Create AI Overview
+830	Enter API key …
+831	AI can make mistakes – please check important info in the sources.
+832	{0} is thinking …
+833	AI Overview is turned off.
+834	AI Overview is currently unavailable.
+835	No answer received.
+836	With your own API key (Claude or ChatGPT), HyperSearch X writes a short AI answer with sources here.
+837	AI Overview (HyperSearch X)
+838	Writes a short answer with sources at the top of the HyperSearch X results page – like Google's “AI Overview”. You need your own API key from Anthropic (console.anthropic.com) or OpenAI (platform.openai.com); each answer usually costs less than 1 cent there. Your search and the Wikipedia excerpts found are sent to the chosen provider.
+839	On demand
+840	Off
+841	No key entered yet
+842	Paste API key (sk-ant-… or sk-…)
+843	Remove key
+844	✓ Key saved (encrypted on this PC)
+845	API key removed
+846	That doesn't look like an API key
+847	The key can't be stored securely on this PC
+848	The key could not be saved
+849	API key saved – AI Overview with {0} is active
+850	There is no AI Overview in private tabs.
+851	The API key could not be read – please enter it again.
+852	The API key is invalid or has no access.
+853	Your API account has run out of credit.
+854	Too many requests – wait a moment and try again.
+855	The AI model is currently unavailable.
+856	The AI service is currently overloaded.
+857	The AI didn't respond (error {0}).
+858	The AI didn't respond.
