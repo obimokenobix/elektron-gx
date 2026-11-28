@@ -857,5 +857,16 @@
 "Das KI-Modell ist gerade nicht verfügbar.",
 "Der KI-Dienst ist gerade überlastet.",
 "Die KI hat nicht geantwortet (Fehler {0}).",
-"Die KI hat nicht geantwortet."
+"Die KI hat nicht geantwortet.",
+"Übersicht",
+"Übersicht in HyperSearch X",
+"Zeigt oben auf der Suchseite eine kurze Antwort mit Quellen – wie „AI Overview“ bei Google.",
+"Ohne KI",
+"sucht Volt die passendsten Sätze aus Wikipedia und DuckDuckGo heraus: kostenlos, ohne Konto, nichts wird erfunden.",
+"Mit KI (API)",
+"Mit KI schreibt Claude oder ChatGPT die Antwort. Dafür brauchst du einen eigenen API-Schlüssel von Anthropic (console.anthropic.com) oder OpenAI (platform.openai.com); jede Antwort kostet dort meist weniger als 1 Cent. Deine Suchanfrage und die gefundenen Wikipedia-Ausschnitte gehen an den gewählten Anbieter.",
+"Automatisch aus den Quellen zusammengestellt – ohne KI. Wichtiges bitte in den Quellen prüfen.",
+"Suche die passenden Stellen im Internet …",
+"aus 1 Quelle · ohne KI",
+"aus {0} Quellen · ohne KI"
 ]

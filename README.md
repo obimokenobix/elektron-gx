@@ -45,6 +45,11 @@
 - **Willkommensseite beim ersten Start** mit empfohlenen Erweiterungen (Malwarebytes Browser Guard, Bitwarden, optional Avast) zum Ankreuzen
 - **Automatische Updates** über GitHub Releases; als Standardbrowser auswählbar
 
+**Neu in 4.2 – Übersicht ohne KI**
+
+- **Übersicht ohne KI** (`answer.js`, Standard): HyperSearch X holt mehrere passende Wikipedia-Artikel und die Sofort-Antwort von DuckDuckGo und stellt daraus die passendsten Sätze mit Quellen [1], [2] zusammen – erscheint wie eine KI-Antwort, braucht aber kein Konto und keinen Schlüssel und erfindet nichts
+- GX Control → Design → „Übersicht in HyperSearch X“: Ohne KI / Mit KI (API) / Aus. Wer schon einen KI-Schlüssel eingetragen hatte, behält die KI-Übersicht
+
 **Neu in 4.1 – KI-Übersicht**
 
 - **KI-Übersicht in HyperSearch X** (`ai.js`): kurze Antwort mit Quellen oben auf der Suchseite – wie „AI Overview“ bei Google. Mit eigenem API-Schlüssel von Anthropic (Claude Haiku 5.5) oder OpenAI (gpt-6-luna), live Wort für Wort, mit Verweisen [1] auf die Wikipedia-Treffer
@@ -172,6 +177,7 @@ Neue Chromium-Sicherheitsupdates kommen durch eine neuere Electron-Version: `npm
 - `installer.nsh` – Registrierung als Browser bei Windows
 - `hashscan.js` – zweiter Virenscanner (Malware Hash Registry, nur Fingerabdruck per DNS)
 - `hyper.js` – HyperSearch X: Rechner, Abkürzungen (!yt …), Wikipedia-Sprache
+- `answer.js` – Übersicht ohne KI: wählt die passendsten Sätze aus Wikipedia/DuckDuckGo aus
 - `ai.js` – KI-Übersicht für HyperSearch X (Claude/ChatGPT mit eigenem API-Schlüssel, Streaming)
 - `preload-ui.js` – sichere Brücke zwischen Oberfläche und Hauptprozess
 - `preload-float.js`, `ui/float.*` – Leiste der schwebenden Fenster

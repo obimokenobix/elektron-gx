@@ -173,8 +173,41 @@
     if (m.text) { aiRun.text += m.text; renderAi(true); }
     if (m.done) { renderAi(false); renderAiSources(); if (!aiRun.text.trim()) aiBody.replaceChildren(el('span', 'wait', 'Keine Antwort erhalten.')); }
   });
+  // Übersicht ohne KI: passende Sätze aus dem Internet, mit Tipp-Effekt angezeigt
+  async function webFor(q) {
+    const run = aiRun = { id: Math.random().toString(36).slice(2), text: '', sources: [] };
+    $('ai-title').textContent = 'Übersicht';
+    $('ai-go').hidden = true; $('ai-setup').hidden = true;
+    $('ai-src').replaceChildren();
+    $('ai-by').textContent = '';
+    $('ai-note').textContent = 'Automatisch aus den Quellen zusammengestellt – ohne KI. Wichtiges bitte in den Quellen prüfen.';
+    aiBody.replaceChildren(el('span', 'wait', 'Suche die passenden Stellen im Internet …'));
+    aiBox.hidden = false;
+    let r = null;
+    try { r = await api.invoke('overview.web', q); } catch {}
+    if (aiRun !== run) return;
+    if (!r || !r.text) { aiBox.hidden = true; return; }
+    run.sources = r.sources;
+    $('ai-by').textContent = r.count === 1 ? 'aus 1 Quelle · ohne KI' : `aus ${r.count} Quellen · ohne KI`;
+    // Wort für Wort aufbauen – wie eine KI, nur schneller
+    const parts = r.text.match(/\S+\s*/g) || [];
+    for (let i = 0; i < parts.length && aiRun === run; i += 3) {
+      run.text += parts.slice(i, i + 3).join('');
+      renderAi(true);
+      await new Promise(res => setTimeout(res, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 18));
+    }
+    if (aiRun !== run) return;
+    run.text = r.text;
+    renderAi(false);
+    renderAiSources();
+  }
+
   function aiFor(q, sources, isCalc) {
-    if (aiState.mode === 'off' || isCalc || q.replace(/\s+/g, '').length < 2) { aiBox.hidden = true; return; }
+    if (isCalc || q.replace(/\s+/g, '').length < 2 || aiState.overview === 'off') { aiBox.hidden = true; return; }
+    if (aiState.overview !== 'ai') { webFor(q); return; }
+    $('ai-title').textContent = 'KI-Übersicht';
+    $('ai-note').textContent = 'KI kann Fehler machen – wichtige Infos bitte in den Quellen prüfen.';
+    if (aiState.mode === 'off') { aiBox.hidden = true; return; }
     if (!aiState.hasKey) {
       $('ai-by').textContent = '';
       aiBody.replaceChildren(el('span', 'wait', 'Mit deinem eigenen API-Schlüssel (Claude oder ChatGPT) schreibt dir HyperSearch X hier eine kurze KI-Antwort mit Quellen.'));
