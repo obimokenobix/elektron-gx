@@ -2928,6 +2928,7 @@ async function hyperSummary(title) {
   const lang = hyper.wikiLang(i18n.current().code);
   const s = await hyperGet(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, '_'))}`);
   if (!s || !s.extract) return null;
+  if (s.type === 'disambiguation') return null; // Begriffsklärungen („SSS steht für: …“) sind keine Übersicht
   const img = s.thumbnail && /^https:\/\/upload\.wikimedia\.org\//.test(s.thumbnail.source) ? s.thumbnail.source : null;
   return { title: String(s.title || title), description: String(s.description || ''), extract: String(s.extract), image: img,
     url: (s.content_urls && s.content_urls.desktop && s.content_urls.desktop.page) || `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(title)}` };

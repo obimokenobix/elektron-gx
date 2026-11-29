@@ -63,6 +63,7 @@
 
   function renderWeb(q) {
     const box = $('web');
+    if (!box) return; // Leiste „Im ganzen Web suchen“ gibt es nicht mehr
     box.replaceChildren(...info.engines.concat(info.extra).map(e => {
       const a = el('a', 'chip' + (e.id === info.web ? ' def' : ''), e.name);
       a.href = q ? e.url + encodeURIComponent(q) : '#';
@@ -225,7 +226,7 @@
       $('speed').append('⚡ ', el('b', null, Math.round(performance.now() - t0) + ' ms'));
       $('count').textContent = 'Mehr auf Wikipedia';
       if (!r.hits.length) {
-        list.replaceChildren(el('div', 'empty', c !== null ? 'Ergebnis siehe oben.' : 'Keine Wissens-Treffer – probier die Websuche oben.'));
+        list.replaceChildren(el('div', 'empty', c !== null ? 'Ergebnis siehe oben.' : 'Keine Treffer auf Wikipedia.'));
         return;
       }
       info.lang = r.lang || info.lang;
@@ -234,7 +235,7 @@
       if (c === null) showOverview(r.hits[0].title);
     } catch {
       $('speed').textContent = 'Wissen gerade nicht erreichbar';
-      list.replaceChildren(el('div', 'empty', 'Wikipedia ist gerade nicht erreichbar – nutze die Websuche oben.'));
+      list.replaceChildren(el('div', 'empty', 'Wikipedia ist gerade nicht erreichbar.'));
     }
   }
 
