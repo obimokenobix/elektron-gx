@@ -45,6 +45,8 @@
 - **Willkommensseite beim ersten Start** mit empfohlenen Erweiterungen (Malwarebytes Browser Guard, Bitwarden, optional Avast) zum Ankreuzen
 - **Automatische Updates** über GitHub Releases; als Standardbrowser auswählbar
 
+**4.5.1:** HyperSearch X ohne die Leiste „Im ganzen Web suchen“ (DuckDuckGo, Google, Steam …) – die Treffer stehen direkt auf der Seite. Wikipedia-Begriffsklärungen („SSS steht für: …“) erscheinen nicht mehr als Übersicht
+
 **Neu in 4.5 – Avolos-Engine und Spiel-Schutz**
 
 - **Avolos** (`avolos.js`): die eigene Engine von Volt auf Chromium-Basis, sichtbar in GX Control → „Avolos Engine“
