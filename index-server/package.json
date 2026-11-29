@@ -9,5 +9,5 @@
     "start": "node --no-warnings src/server.js",
     "test": "node --no-warnings test/test.js"
   },
-  "license": "MIT"
+  "license": "SEE LICENSE IN ../LICENSE"
 }

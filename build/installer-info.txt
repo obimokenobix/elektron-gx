@@ -1,8 +1,8 @@
-﻿Elektron – Lizenz und Datenschutz
-==================================
+﻿Volt – Lizenz und Datenschutz
+==============================
 
-Elektron ist kostenlos und quelloffen (MIT-Lizenz).
-Quellcode: https://github.com/obimokenobix/elektron-gx
+Volt ist kostenlos. Alle Rechte vorbehalten (siehe LIZENZ unten).
+Webseite: https://obimokenobix.github.io/elektron-gx/
 
 DATENSCHUTZ
 Elektron hat keine Konten, sammelt keine Nutzungsdaten und zeigt keine Werbung.
@@ -32,23 +32,27 @@ SICHERHEIT
 Sicherheitslücken bitte vertraulich melden:
 https://obimokenobix.github.io/elektron-gx/sicherheit.html
 
-MIT-LIZENZ
-Copyright (c) 2026 Elektron
+LIZENZ
+Copyright (c) 2026 Elektron. Alle Rechte vorbehalten.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+Erlaubt: Volt kostenlos herunterladen, installieren und für dich selbst
+benutzen – privat und beruflich.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+Nicht erlaubt (ohne schriftliche Erlaubnis von Elektron): den Quellcode oder
+Teile davon kopieren oder in eigene Projekte übernehmen, das Programm verändern
+oder darauf aufbauen, es weitergeben, verkaufen oder unter anderem Namen
+anbieten, sowie die Namen und Logos „Volt“, „Avolos“, „Elektron“ und
+„HyperSearch X“ für eigene Produkte verwenden.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+Enthaltene Software anderer Hersteller (u. a. Chromium, Electron, Ghostery)
+steht unter deren eigenen Lizenzen (LICENSES.chromium.html und
+LICENSE.electron.txt im Installationsordner).
+
+Volt bis einschließlich Version 4.4.0 wurde unter der MIT-Lizenz veröffentlicht;
+für diese älteren Versionen gilt sie weiter.
+
+Volt wird so, wie es ist, ohne Gewährleistung bereitgestellt. Soweit gesetzlich
+zulässig, haftet Elektron nicht für Schäden durch die Nutzung.
+
+Vollständiger Lizenztext:
+https://github.com/obimokenobix/elektron-gx/blob/main/LICENSE

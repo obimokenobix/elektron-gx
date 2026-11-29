@@ -60,6 +60,13 @@ function load(code) {
       keys = JSON.parse(fs.readFileSync(path.join(DIR, '_keys.json'), 'utf8'));
       values = JSON.parse(fs.readFileSync(path.join(DIR, lang.code + '.json'), 'utf8'));
     } catch { keys = []; values = []; }
+    // Neue Texte, die in dieser Sprache noch fehlen: lieber Englisch als Deutsch zeigen
+    if (lang.code !== 'en' && keys.length && values.length < keys.length) {
+      try {
+        const en = JSON.parse(fs.readFileSync(path.join(DIR, 'en.json'), 'utf8'));
+        values = keys.map((k, i) => (typeof values[i] === 'string' && values[i]) ? values[i] : en[i]);
+      } catch {}
+    }
   }
   current = { code: lang.code, dir: lang.dir || 'ltr', keys, values };
   compile(keys, values);

@@ -173,6 +173,25 @@
         <kbd>Strg + Umschalt + G</kbd>
       </div>
 
+      <div class="card shield-card" id="shield-card">
+        <div class="row">
+          <div>
+            <h2>Spiel-Schutz <span class="tag">Neu</span></h2>
+            <p>Startest du ein PC-Spiel wie VALORANT, Fortnite oder CS2, macht sich Volt automatisch klein: Hintergrund-Tabs frieren ein, Tabs bekommen weniger Bandbreite, damit dein Ping stabil bleibt, und Downloads pausieren. Nach dem Spiel läuft alles von selbst weiter.</p>
+          </div>
+          <label class="switch big"><input type="checkbox" data-setting="gameShield"><i></i></label>
+        </div>
+        <p class="shield-status" id="shield-status">Kein Spiel erkannt</p>
+        <div class="row sub-row">
+          <div><h2>Ping schützen</h2><p>Tabs drosseln und Downloads pausieren, solange du spielst. Die Seitenleiste (z. B. Discord) bleibt schnell.</p></div>
+          <label class="switch"><input type="checkbox" data-setting="gameShieldNet"><i></i></label>
+        </div>
+        <label class="field">
+          <span>Eigene Spiele (Programmname, z. B. meinspiel.exe)</span>
+          <span class="field-row"><input id="shield-games" placeholder="meinspiel.exe, anderesspiel.exe" spellcheck="false"><button class="ghost-btn" id="shield-games-save">Speichern</button></span>
+        </label>
+      </div>
+
       <h3>Limiter</h3>
       <div class="card">
         <div class="row">
@@ -358,18 +377,50 @@
         </div>
       </div>
 
-      <h3>Leistung <span class="tag">Neustart</span></h3>
+      <h3>Avolos Engine</h3>
+      <div class="card avolos-card">
+        <h2 id="avolos-title">Avolos</h2>
+        <p>Die eigene Engine von Volt auf Chromium-Basis. Sie steuert Arbeitsspeicher, Grafik, Tracking-Schutz, Energie und Sicherheitsupdates.</p>
+        <p class="avolos-info" id="avolos-info" data-no-i18n></p>
+      </div>
       <div class="card">
-        <div class="row">
-          <div><h2>Leistungsstarke Grafikkarte</h2><p>Nutzt die dedizierte GPU (z. B. RTX) statt der Prozessor-Grafik.</p></div>
-          <label class="switch"><input type="checkbox" data-setting="highPerfGpu"><i></i></label>
+        <h2>Grafik-Profil <span class="tag">Neustart</span></h2>
+        <p>Leistung nutzt die dedizierte Grafikkarte (z. B. RTX), Ausgewogen lässt Windows entscheiden, Sparsam nutzt die Prozessor-Grafik und spart Strom.</p>
+        <div class="seg" data-setting="gpuProfile">
+          <button data-v="leistung">Leistung</button><button data-v="ausgewogen">Ausgewogen</button><button data-v="sparsam">Sparsam</button>
         </div>
       </div>
       <div class="card">
         <div class="row">
-          <div><h2>FPS-Limit aufheben</h2><p>Browser-Spiele laufen ohne V-Sync über der Bildwiederholrate. Kann Bildrisse verursachen.</p></div>
+          <div><h2>FPS-Limit aufheben <span class="tag">Neustart</span></h2><p>Browser-Spiele laufen ohne V-Sync über der Bildwiederholrate. Kann Bildrisse verursachen.</p></div>
           <label class="switch"><input type="checkbox" data-setting="unlockFps"><i></i></label>
         </div>
+      </div>
+      <div class="card">
+        <div class="row">
+          <div><h2>Speicher-Druck-Schutz</h2><p>Wird der Arbeitsspeicher deines PCs knapp, schlafen die ältesten Hintergrund-Tabs automatisch ein – bevor Windows oder dein Spiel zu ruckeln beginnt.</p></div>
+          <label class="switch"><input type="checkbox" data-setting="avolosRam"><i></i></label>
+        </div>
+        <p class="avolos-note" id="mem-info"></p>
+      </div>
+      <div class="card">
+        <h2>Energiesparmodus</h2>
+        <p>Hintergrund-Tabs frieren nach 1 Minute ein, unbenutzte Tabs schlafen spätestens nach 10 Minuten. „Auto“ schaltet ihn ein, sobald dein Laptop mit Akku läuft.</p>
+        <div class="seg" data-setting="energyMode">
+          <button data-v="auto">Auto</button><button data-v="an">An</button><button data-v="aus">Aus</button>
+        </div>
+        <p class="avolos-note" id="energy-info"></p>
+      </div>
+      <div class="card">
+        <div class="row">
+          <div><h2>Herkunft verbergen</h2><p>Fremde Seiten erfahren nur die Domain, von der du kommst – nie die genaue Adresse, also zum Beispiel nicht, welchen Artikel du gerade gelesen hast.</p></div>
+          <label class="switch"><input type="checkbox" data-setting="refererTrim"><i></i></label>
+        </div>
+        <p class="avolos-note" id="ref-info"></p>
+      </div>
+      <div class="card">
+        <h2>Automatische Sicherheitsupdates</h2>
+        <p>Volt sucht jede Stunde nach Updates. Neue Chromium-Sicherheitsfixes werden täglich eingebaut und kommen als Update automatisch zu dir.</p>
       </div>
       <button class="accent-btn" id="restart" hidden>Jetzt neu starten</button>
 
