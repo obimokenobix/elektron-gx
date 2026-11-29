@@ -521,6 +521,8 @@ function renderLanguage() {
 }
 $('#lang-btn').addEventListener('click', () => gx.cmd('openLanguages'));
 $('#design-btn').addEventListener('click', () => gx.cmd('openInternal', 'design'));
+$('#shield-games-save').addEventListener('click', () => gx.cmd('setSetting', 'shieldGames', $('#shield-games').value));
+$('#shield-games').addEventListener('keydown', (e) => { if (e.key === 'Enter') gx.cmd('setSetting', 'shieldGames', $('#shield-games').value); });
 $('#index-url-save').addEventListener('click', () => gx.cmd('setSetting', 'indexUrl', $('#index-url').value.trim()));
 $('#index-url').addEventListener('keydown', (e) => { if (e.key === 'Enter') gx.cmd('setSetting', 'indexUrl', $('#index-url').value.trim()); });
 
@@ -556,6 +558,7 @@ function renderProtect() {
     ['Links werden gesäubert', !!st.cleanLinks, p.linksCleaned ? `${p.linksCleaned.toLocaleString(document.documentElement.lang || 'de-AT')} Tracking-Links entschärft` : ''],
     ['IP-Adresse bei WebRTC versteckt', !!st.webrtcProtect],
     ['„Nicht verkaufen“-Signal (GPC)', !!st.gpc],
+    ['Herkunft wird verborgen (Avolos)', !!st.refererTrim],
     ['Warnung vor gefälschten Adressen', !!st.phishingProtect],
     ['Private Suchmaschine', st.searchEngine && st.searchEngine !== 'google', st.searchEngine === 'google' ? 'Google erstellt Profile – DuckDuckGo, Brave oder Startpage nicht' : ''],
     ['Downloads werden geprüft', !!st.scanDownloads && !!p.defender, p.defender ? '' : 'Windows Defender nicht gefunden'],
@@ -586,7 +589,7 @@ function renderUpdates() {
   const u = state.update || {};
   const v = state.versions;
   const texts = {
-    idle: `Version ${v.app} · Chromium ${v.chrome}`,
+    idle: `Version ${v.app} · ${v.engine} · Chromium ${v.chrome}`,
     dev: `Version ${v.app} · Updates gibt es in der installierten Windows-Version.`,
     store: `Version ${v.app} · Updates kommen automatisch über den Microsoft Store.`,
     nourl: `Version ${v.app} · Noch keine Update-Adresse eingetragen.`,
@@ -644,8 +647,29 @@ function renderPanel() {
   $('#restart').hidden = !state.needsRestart;
   sw.querySelectorAll('.swatch').forEach(b => b.classList.toggle('active', b.dataset.color.toLowerCase() === s.accent.toLowerCase()));
   const v = state.versions;
-  $('#about').textContent = `Volt ${v.app} · Chromium ${v.chrome}`;
+  $('#about').textContent = `Volt ${v.app} · ${v.engine} · Chromium ${v.chrome}`;
+  renderAvolos();
   if (document.activeElement !== $('#index-url')) $('#index-url').value = s.indexUrl || '';
+}
+
+function renderAvolos() {
+  const s = state.settings, a = state.avolos || {}, v = state.versions;
+  const lang = document.documentElement.lang || 'de-AT';
+  $('#avolos-title').textContent = v.engine;
+  $('#avolos-info').textContent = `${v.engine} · Chromium ${v.chrome} · Electron ${v.electron}`;
+  // Spiel-Schutz
+  const card = $('#shield-card');
+  card.classList.toggle('on', !!a.game);
+  $('#shield-status').textContent = !s.gameShield ? 'Spiel-Schutz ist aus'
+    : a.game ? `Gerade aktiv: ${a.game}` : 'Kein Spiel erkannt – Volt wartet im Hintergrund';
+  const gi = $('#shield-games');
+  if (document.activeElement !== gi) gi.value = s.shieldGames || '';
+  // Speicher, Energie, Herkunft
+  $('#mem-info').textContent = a.memFreed ? `${a.memFreed.toLocaleString(lang)} Tabs bei knappem Arbeitsspeicher schlafen gelegt` : '';
+  const ei = $('#energy-info');
+  ei.textContent = a.energy ? (a.battery ? 'Gerade aktiv (Akkubetrieb)' : 'Gerade aktiv') : (s.energyMode === 'auto' ? (a.battery ? '' : 'Gerade aus (Netzbetrieb)') : '');
+  ei.classList.toggle('on', !!a.energy);
+  $('#ref-info').textContent = a.referrers ? `${a.referrers.toLocaleString(lang)} Adressen gekürzt` : '';
 }
 
 // ---------------------------------------------------------------- Statistik & Diagramme

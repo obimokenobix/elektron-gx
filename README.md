@@ -4,7 +4,7 @@
 
 ![Volt](docs/img/og.png)
 
-**Kostenloser Browser für PC-Gamer auf Chromium-Basis.** Gaming-Modus, RAM-/CPU-/Netzwerk-Limiter, Split-Screen, schwebende Fenster, Werbeblocker inkl. YouTube, Chrome-Erweiterungen, Claude & ChatGPT in der Seitenleiste.
+**Kostenloser Browser für PC-Gamer mit der eigenen Engine Avolos (Chromium-Basis).** Gaming-Modus, RAM-/CPU-/Netzwerk-Limiter, Split-Screen, schwebende Fenster, Werbeblocker inkl. YouTube, Chrome-Erweiterungen, Claude & ChatGPT in der Seitenleiste.
 
 **[⬇ Download für Windows](https://obimokenobix.github.io/elektron-gx/)** · [Alle Versionen](https://github.com/obimokenobix/elektron-gx/releases)
 
@@ -44,6 +44,18 @@
 - **Automatische Chromium-Sicherheitsupdates** (`.github/workflows/chromium-update.yml`, täglich)
 - **Willkommensseite beim ersten Start** mit empfohlenen Erweiterungen (Malwarebytes Browser Guard, Bitwarden, optional Avast) zum Ankreuzen
 - **Automatische Updates** über GitHub Releases; als Standardbrowser auswählbar
+
+**Neu in 4.5 – Avolos-Engine und Spiel-Schutz**
+
+- **Avolos** (`avolos.js`): die eigene Engine von Volt auf Chromium-Basis, sichtbar in GX Control → „Avolos Engine“
+  - **Optimierte RAM-Verwaltung:** Speicher-Druck-Schutz – wird der Arbeitsspeicher des ganzen PCs knapp (unter 12 % frei), schlafen die ältesten Hintergrund-Tabs automatisch ein
+  - **Eigene GPU-Optimierungen:** Grafik-Profile Leistung (dedizierte GPU), Ausgewogen (Windows entscheidet) und Sparsam (Prozessor-Grafik)
+  - **Integrierter Tracking-Schutz:** „Herkunft verbergen“ – fremde Seiten bekommen als Referrer nur noch die Domain, nie die ganze Adresse
+  - **Eigene Energieverwaltung:** Energiesparmodus (Auto im Akkubetrieb / An / Aus) – Hintergrund-Tabs frieren nach 1 Minute ein, unbenutzte Tabs schlafen spätestens nach 10 Minuten
+  - **Automatische Sicherheitsupdates:** stündliche Update-Suche, Chromium-Sicherheitsfixes täglich über `.github/workflows/chromium-update.yml`
+- **Spiel-Schutz:** Volt erkennt laufende PC-Spiele (VALORANT, Fortnite, CS2, LoL, Apex, Roblox, GTA V, Minecraft und über 30 weitere, dazu eigene Programme) und macht sich automatisch klein: Hintergrund-Tabs einfrieren, Priorität senken, Bandbreite der Tabs drosseln (Ping-Schutz; die Seitenleiste mit Discord bleibt schnell) und laufende Downloads pausieren. Ist das Spiel zu, läuft alles von selbst weiter
+- Neue Texte, die in einer Sprache noch nicht übersetzt sind, erscheinen auf Englisch statt auf Deutsch
+- **Neue Lizenz:** Ab 4.5.0 gilt „Alle Rechte vorbehalten“ (siehe [LICENSE](LICENSE)). Versionen bis 4.4.0 bleiben unter der MIT-Lizenz
 
 **Neu in 4.4 – Echte Web-Treffer und eigener Suchindex**
 
@@ -195,6 +207,10 @@ Neue Chromium-Sicherheitsupdates kommen durch eine neuere Electron-Version: `npm
 - `ui/` – Browser-Oberfläche (Tabs, Adressleiste, Seitenleiste, GX Control)
 - `start/` – Startseite, Fehlerseite, HyperSearch X (`search.html`) und Designs (`design.html`) unter `elektron://start/`
 - `assets/` – Logo und Icons
+
+## Lizenz
+
+Copyright © 2026 Elektron. **Alle Rechte vorbehalten.** Volt darf kostenlos heruntergeladen und benutzt werden. Den Quellcode oder Teile davon zu kopieren, zu verändern, weiterzugeben oder für eigene Projekte zu verwenden, ist ohne schriftliche Erlaubnis nicht erlaubt. Enthaltene Software anderer Hersteller (Chromium, Electron, Ghostery …) steht unter deren eigenen Lizenzen. Details: [LICENSE](LICENSE)
 
 ## Microsoft Store
 

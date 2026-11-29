@@ -8,12 +8,14 @@ process.on('unhandledRejection', (e) => { console.error('UNHANDLED', e && e.stac
  */
 const {
   app, BaseWindow, WebContentsView, ipcMain, session, Menu, MenuItem, dialog, nativeImage,
-  protocol, shell, clipboard, net, webContents: wcModule
+  protocol, shell, clipboard, net, webContents: wcModule, powerMonitor
 } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { pathToFileURL } = require('url');
+const { execFile } = require('child_process');
+const avolos = require('./avolos');
 // Der Browser hieß früher „Elektron GX“ und „Elektron“ (jetzt Volt) – Lesezeichen, Verlauf und Einstellungen bleiben im bisherigen Ordner
 try { app.setPath('userData', path.join(app.getPath('appData'), 'Elektron GX')); } catch {}
 const { createStore } = require('./store');
@@ -99,6 +101,13 @@ const DEFAULTS = {
   clearOnExit: false,
   restoreSession: true,
   highPerfGpu: true,
+  gpuProfile: '',          // Avolos-Grafikprofil: leistung | ausgewogen | sparsam ('' = aus highPerfGpu ableiten)
+  avolosRam: true,         // Avolos: Speicher-Druck-Schutz (Tabs schlafen, wenn der RAM des PCs knapp wird)
+  refererTrim: true,       // Avolos: fremde Seiten erfahren nur die Domain, von der du kommst
+  energyMode: 'auto',      // Avolos-Energiesparmodus: auto (im Akkubetrieb) | an | aus
+  gameShield: true,        // Spiel-Schutz: läuft ein PC-Spiel, schützt Volt dessen Ping und Leistung
+  gameShieldNet: true,     // Spiel-Schutz: Bandbreite der Tabs drosseln und Downloads pausieren
+  shieldGames: [],         // eigene Spiele für den Spiel-Schutz (Programmnamen, z. B. meinspiel.exe)
   unlockFps: false,
   maxSecurity: false,      // V8 ohne JIT (wie Edge „Verstärkte Sicherheit“) – sicherer, aber langsamer
   blockedTotal: 0,
@@ -189,7 +198,11 @@ if (['aiKeyEnc', 'aiOverview', 'aiProvider', 'overviewMigrated'].some(k => k in 
   for (const k of ['aiKeyEnc', 'aiOverview', 'aiProvider', 'overviewMigrated']) delete settings[k];
   setTimeout(() => saveSettings(), 0);
 }
-const bootSettings = { highPerfGpu: settings.highPerfGpu, unlockFps: settings.unlockFps, maxSecurity: settings.maxSecurity };
+settings.gpuProfile = avolos.gpuProfileOf(settings);
+settings.highPerfGpu = settings.gpuProfile === 'leistung';
+settings.shieldGames = avolos.cleanCustomGames(settings.shieldGames);
+if (!avolos.ENERGY_MODES.includes(settings.energyMode)) settings.energyMode = 'auto';
+const bootSettings = { gpuProfile: settings.gpuProfile, unlockFps: settings.unlockFps, maxSecurity: settings.maxSecurity };
 let saveTimer = null;
 
 function saveSettingsNow() {
@@ -206,8 +219,8 @@ function saveSettings() {
 // ------------------------------------------------------------------ Chromium-Schalter (vor "ready")
 app.setName(APP_NAME);
 if (process.platform === 'win32') app.setAppUserModelId('at.elektron.gx');
-if (settings.highPerfGpu) app.commandLine.appendSwitch('force_high_performance_gpu');
-app.commandLine.appendSwitch('enable-gpu-rasterization');
+// Avolos: Grafik-Profil (Leistung / Ausgewogen / Sparsam)
+for (const sw of avolos.gpuSwitches(settings.gpuProfile)) app.commandLine.appendSwitch(...sw);
 // Maximale Sicherheit: JavaScript ohne JIT-Compiler – schließt die häufigste Angriffsfläche, kostet Tempo
 if (settings.maxSecurity) app.commandLine.appendSwitch('js-flags', '--jitless');
 // Datenschutz: Werbe-Schnittstellen von Chromium abschalten (Topics, Interessengruppen/FLEDGE, Attribution, Shared Storage)
@@ -216,8 +229,6 @@ app.commandLine.appendSwitch('disable-features', [
   'PrivacySandboxAdsAPIsOverride', 'AttributionReportingCrossAppWeb', 'ConversionMeasurement', 'SharedStorageAPI',
   'InterestFeedContentSuggestions', 'MediaRouter', 'OptimizationHints'
 ].join(','));
-app.commandLine.appendSwitch('enable-zero-copy');
-app.commandLine.appendSwitch('ignore-gpu-blocklist');
 if (settings.unlockFps) {
   app.commandLine.appendSwitch('disable-frame-rate-limit');
   app.commandLine.appendSwitch('disable-gpu-vsync');
@@ -287,6 +298,13 @@ let suggestView = null;
 let suggest = { items: [], selected: -1, query: '', seq: 0, open: false };
 const activeDownloads = new Map(); // Download-ID -> DownloadItem
 let update = { state: 'idle', version: null, percent: 0, message: '' };
+// Avolos
+let onBattery = false;          // Laptop läuft gerade mit Akku
+let energyOn = false;           // Energiesparmodus aktiv
+let shield = null;              // Spiel-Schutz: { exe, name, ownGaming, paused: [Download-IDs], misses }
+let avolosMemFreed = 0;         // Tabs, die der Speicher-Druck-Schutz schlafen gelegt hat
+let referrersTrimmed = 0;       // gekürzte Referrer
+let lastPressureDiscard = 0;
 
 const getTab = (id) => tabs.find(t => t.id === id);
 const activeTab = () => getTab(activeId);
@@ -391,10 +409,14 @@ function snapshot() {
       updateUrl: effectiveUpdateUrl(),
       freezeOnMinimize: settings.freezeOnMinimize,
       clearOnExit: settings.clearOnExit, restoreSession: settings.restoreSession,
-      highPerfGpu: settings.highPerfGpu, unlockFps: settings.unlockFps, maxSecurity: settings.maxSecurity
+      highPerfGpu: settings.highPerfGpu, unlockFps: settings.unlockFps, maxSecurity: settings.maxSecurity,
+      gpuProfile: settings.gpuProfile, avolosRam: settings.avolosRam, refererTrim: settings.refererTrim,
+      energyMode: settings.energyMode, gameShield: settings.gameShield, gameShieldNet: settings.gameShieldNet,
+      shieldGames: avolos.cleanCustomGames(settings.shieldGames).join(', ')
     },
-    needsRestart: settings.highPerfGpu !== bootSettings.highPerfGpu || settings.unlockFps !== bootSettings.unlockFps || settings.maxSecurity !== bootSettings.maxSecurity,
-    versions: { app: app.getVersion(), chrome: process.versions.chrome, electron: process.versions.electron }
+    avolos: { energy: energyOn, battery: onBattery, game: shield ? shield.name : null, memFreed: avolosMemFreed, referrers: referrersTrimmed },
+    needsRestart: settings.gpuProfile !== bootSettings.gpuProfile || settings.unlockFps !== bootSettings.unlockFps || settings.maxSecurity !== bootSettings.maxSecurity,
+    versions: { app: app.getVersion(), chrome: process.versions.chrome, electron: process.versions.electron, engine: avolos.NAME + ' ' + avolos.VERSION }
   };
 }
 
@@ -459,14 +481,27 @@ function applyWebRtcPolicy(wc) {
   try { if (wc && !wc.isDestroyed()) wc.setWebRTCIPHandlingPolicy(settings.webrtcProtect ? 'default_public_interface_only' : 'default'); } catch {}
 }
 
+// Wirksames Bandbreiten-Limit (KB/s) für eine Seite – 0 = keins.
+// Der Spiel-Schutz drosselt nur Tabs, nicht die Seitenleiste (Discord-Sprachkanal läuft weiter).
+function netLimitKbs(wc) {
+  let kbs = settings.netLimit.enabled ? Math.max(1, settings.netLimit.kbs) : 0;
+  if (shield && settings.gameShieldNet && !isPanelWc(wc)) kbs = kbs ? Math.min(kbs, avolos.SHIELD_NET_KBS) : avolos.SHIELD_NET_KBS;
+  return kbs;
+}
+function isPanelWc(wc) {
+  for (const v of panelViews.values()) if (v.webContents === wc) return true;
+  return false;
+}
+
 async function applyNetLimit(wc) {
   if (!alive(wc)) return;
-  const on = settings.netLimit.enabled;
+  const kbs = netLimitKbs(wc);
+  const on = kbs > 0;
   if (!on && !wc.debugger.isAttached()) return;
   try {
     ensureDebugger(wc);
     if (on) {
-      const bps = Math.max(1, settings.netLimit.kbs) * 1024;
+      const bps = kbs * 1024;
       await wc.debugger.sendCommand('Network.enable');
       await wc.debugger.sendCommand('Network.emulateNetworkConditions', {
         offline: false, latency: 0, downloadThroughput: bps, uploadThroughput: bps
@@ -1275,19 +1310,108 @@ function restorePriority() {
   lowered.clear();
 }
 
-function setGamingMode(on) {
+function setGamingMode(on, silent = false) {
   gamingMode = on;
+  if (shield && !silent) shield.ownGaming = false; // von Hand umgeschaltet – der Spiel-Schutz fasst ihn danach nicht mehr an
   if (on) {
     for (const t of tabs) if (!isShown(t) && !t.audible) setFrozen(t, true, 'gaming');
     lowerPriority(app.getAppMetrics());
-    toast('Gaming-Modus an – Hintergrund-Tabs eingefroren, Browser-Priorität gesenkt', { kind: 'gaming' });
+    if (!silent) toast('Gaming-Modus an – Hintergrund-Tabs eingefroren, Browser-Priorität gesenkt', { kind: 'gaming' });
   } else {
     for (const t of tabs) if (t.frozen && t.freezeReason === 'gaming') setFrozen(t, false);
     restorePriority();
-    toast('Gaming-Modus aus');
+    if (!silent) toast('Gaming-Modus aus');
   }
   pushState();
   flows.event('gaming', { on: !!on });
+}
+
+// ------------------------------------------------------------------ Avolos: Energiesparmodus
+function updateEnergy() {
+  const was = energyOn;
+  energyOn = avolos.energyActive(settings.energyMode, onBattery);
+  if (was === energyOn) { pushState(); return; }
+  if (energyOn) {
+    toast(settings.energyMode === 'an' ? 'Energiesparmodus an – Hintergrund-Tabs ruhen schneller' : 'Akkubetrieb – Energiesparmodus an', { kind: 'gaming' });
+  } else {
+    for (const t of tabs) if (t.frozen && t.freezeReason === 'energy') setFrozen(t, false);
+    if (settings.energyMode === 'auto' && was) toast('Netzbetrieb – Energiesparmodus aus');
+  }
+  pushState();
+}
+function initEnergy() {
+  try {
+    onBattery = powerMonitor.isOnBatteryPower();
+    powerMonitor.on('on-battery', () => { onBattery = true; updateEnergy(); });
+    powerMonitor.on('on-ac', () => { onBattery = false; updateEnergy(); });
+  } catch { onBattery = false; }
+  energyOn = avolos.energyActive(settings.energyMode, onBattery);
+}
+
+// ------------------------------------------------------------------ Spiel-Schutz
+// Erkennt laufende PC-Spiele (Programmliste von Windows) und macht Volt dann so klein wie möglich:
+// Hintergrund-Tabs einfrieren, Priorität senken, Bandbreite der Tabs drosseln (Ping!), Downloads pausieren.
+// Ist das Spiel zu, läuft alles automatisch weiter.
+let gameScanTimer = null;
+function scheduleGameScan(ms = 8000) {
+  clearTimeout(gameScanTimer);
+  gameScanTimer = setTimeout(scanGames, ms);
+}
+function runningPrograms() {
+  if (process.env.ELEKTRON_TEST_GAME !== undefined) return Promise.resolve(new Set(process.env.ELEKTRON_TEST_GAME ? [process.env.ELEKTRON_TEST_GAME.toLowerCase()] : []));
+  if (process.platform !== 'win32') return Promise.resolve(new Set());
+  return new Promise((resolve) => {
+    execFile('tasklist', ['/fo', 'csv', '/nh'], { windowsHide: true, timeout: 5000, maxBuffer: 4 * 1024 * 1024 }, (err, out) => {
+      resolve(err ? new Set() : avolos.parseTasklist(out));
+    });
+  });
+}
+async function scanGames() {
+  if (!settings.gameShield || quitting) { if (shield) endShield(); return; }
+  try {
+    const game = avolos.findGame(await runningPrograms(), avolos.cleanCustomGames(settings.shieldGames));
+    if (game && !shield) startShield(game);
+    else if (game && shield) shield.misses = 0;
+    else if (!game && shield && ++shield.misses >= 2) endShield(); // zweimal nicht gefunden = Spiel wirklich zu
+  } catch {}
+  scheduleGameScan(shield ? 5000 : 8000);
+}
+function startShield(game) {
+  shield = { exe: game.exe, name: game.name, ownGaming: !gamingMode, paused: [], misses: 0 };
+  if (shield.ownGaming) setGamingMode(true, true);
+  if (settings.gameShieldNet) { allWebContents().forEach(applyNetLimit); pauseDownloadsForShield(); }
+  toast(settings.gameShieldNet
+    ? '{0} erkannt – Spiel-Schutz an: Tabs eingefroren, Ping geschützt'.replace('{0}', game.name)
+    : '{0} erkannt – Spiel-Schutz an: Tabs eingefroren'.replace('{0}', game.name), { kind: 'gaming' });
+  flows.event('gaming', { on: true, game: game.name });
+  pushState();
+}
+function endShield() {
+  const s = shield;
+  if (!s) return;
+  shield = null;
+  if (s.ownGaming && gamingMode) setGamingMode(false, true);
+  allWebContents().forEach(applyNetLimit);
+  resumeShieldDownloads(s);
+  toast('{0} beendet – Volt läuft wieder normal'.replace('{0}', s.name));
+  pushState();
+}
+function pauseDownloadsForShield() {
+  if (!shield) return;
+  for (const [id, item] of activeDownloads) {
+    try {
+      if (item.getState() === 'progressing' && !item.isPaused()) { item.pause(); shield.paused.push(id); }
+    } catch {}
+  }
+  if (shield.paused.length) toast('{0} Downloads pausiert, bis du fertig gespielt hast'.replace('{0}', shield.paused.length));
+}
+function resumeShieldDownloads(s = shield) {
+  if (!s) return;
+  for (const id of s.paused) {
+    const item = activeDownloads.get(id);
+    try { if (item && item.isPaused() && item.canResume()) item.resume(); } catch {}
+  }
+  s.paused = [];
 }
 
 let hwTick = 0;
@@ -1319,8 +1443,9 @@ function tick() {
 
   // Auto-Schlaf: Tabs, die lange nicht benutzt wurden, geben ihren Arbeitsspeicher frei
   // (laden beim Anklicken neu – wie die Speicher-Sparfunktion von Chrome)
-  if (settings.autoSleep.enabled) {
-    const limit = Date.now() - settings.autoSleep.minutes * 60000;
+  if (settings.autoSleep.enabled || energyOn) {
+    const minutes = avolos.sleepMinutes(settings.autoSleep.enabled ? settings.autoSleep.minutes : 240, energyOn);
+    const limit = Date.now() - minutes * 60000;
     for (const t of background) if (!t.floating && !inSplit(t.id) && t.lastActive < limit) discardTab(t);
   }
 
@@ -1328,6 +1453,18 @@ function tick() {
   if (settings.ramLimit.enabled && ramMB > settings.ramLimit.mb) {
     const victim = background.slice().sort((a, b) => a.lastActive - b.lastActive)[0];
     if (victim) discardTab(victim);
+  }
+
+  // Avolos-Speicher-Druck-Schutz: wird der RAM des ganzen PCs knapp, schläft alle 5 s der älteste Hintergrund-Tab ein
+  if (settings.avolosRam && Date.now() - lastPressureDiscard > 5000 && avolos.memoryPressure(os.freemem(), os.totalmem())) {
+    const victim = background.filter(t => !t.floating && !inSplit(t.id)).sort((a, b) => a.lastActive - b.lastActive)[0];
+    if (victim) { discardTab(victim); avolosMemFreed++; lastPressureDiscard = Date.now(); }
+  }
+
+  // Avolos-Energiesparmodus: Hintergrund-Tabs ohne Ton nach 1 Minute einfrieren
+  if (energyOn) {
+    const now = Date.now();
+    for (const t of background) if (!t.frozen && now - t.lastActive > 60000) setFrozen(t, true, 'energy');
   }
 
   // CPU-Limiter: hungrigsten Hintergrund-Tab einfrieren
@@ -1660,6 +1797,12 @@ function sendHeadersFilter() {
     }
     // Global Privacy Control: „Meine Daten nicht verkaufen oder weitergeben“
     if (settings.gpc && /^https?:/i.test(details.url)) { h['Sec-GPC'] = '1'; changed = true; }
+    // Avolos-Tracking-Schutz: fremde Seiten erfahren nur die Domain, von der du kommst – nicht die ganze Adresse
+    if (settings.refererTrim) {
+      const rk = Object.keys(h).find(k => k.toLowerCase() === 'referer');
+      const trimmed = rk ? avolos.trimReferrer(h[rk], details.url, protect.registrable) : null;
+      if (trimmed) { h[rk] = trimmed; changed = true; referrersTrimmed++; }
+    }
     cb(changed ? { requestHeaders: h } : {});
   };
 }
@@ -1795,7 +1938,21 @@ function setSetting(key, value) {
     case 'freezeOnMinimize': settings.freezeOnMinimize = !!value; break;
     case 'clearOnExit': settings.clearOnExit = !!value; break;
     case 'restoreSession': settings.restoreSession = !!value; break;
-    case 'highPerfGpu': settings.highPerfGpu = !!value; break;
+    case 'highPerfGpu': settings.highPerfGpu = !!value; settings.gpuProfile = value ? 'leistung' : 'ausgewogen'; break;
+    case 'gpuProfile':
+      if (!avolos.GPU_PROFILES.includes(value)) return;
+      settings.gpuProfile = value; settings.highPerfGpu = value === 'leistung'; break;
+    case 'avolosRam': settings.avolosRam = !!value; break;
+    case 'refererTrim': settings.refererTrim = !!value; break;
+    case 'energyMode':
+      if (!avolos.ENERGY_MODES.includes(value)) return;
+      settings.energyMode = value; updateEnergy(); break;
+    case 'gameShield': settings.gameShield = !!value; if (!value && shield) endShield(); scheduleGameScan(1000); break;
+    case 'gameShieldNet':
+      settings.gameShieldNet = !!value;
+      if (shield) { allWebContents().forEach(applyNetLimit); if (value) pauseDownloadsForShield(); else resumeShieldDownloads(); }
+      break;
+    case 'shieldGames': settings.shieldGames = avolos.cleanCustomGames(value); scheduleGameScan(500); toast('Eigene Spiele gespeichert'); break;
     case 'unlockFps': settings.unlockFps = !!value; break;
     default: return;
   }
@@ -2394,7 +2551,8 @@ async function readerMode() {
 // ------------------------------------------------------------------ Sichern & Wiederherstellen
 const BACKUP_KEYS = ['accent', 'accentNormal', 'style', 'background', 'preferredAI', 'ramLimit', 'cpuLimit', 'netLimit',
   'autoSleep', 'adblock', 'ytSkip', 'camera', 'mic', 'autoPip', 'showBookmarkBar', 'freezeOnMinimize', 'restoreSession',
-  'httpsOnly', 'phishingProtect', 'scanDownloads', 'cloudScan', 'secureDns', 'blockThirdPartyCookies', 'fingerprintProtect', 'cleanLinks', 'gpc', 'webrtcProtect', 'preconnect', 'searchEngine', 'searchSuggest', 'hyperWeb', 'siteStyles', 'uiCss', 'overviewMode', 'indexUrl'];
+  'httpsOnly', 'phishingProtect', 'scanDownloads', 'cloudScan', 'secureDns', 'blockThirdPartyCookies', 'fingerprintProtect', 'cleanLinks', 'gpc', 'webrtcProtect', 'preconnect', 'searchEngine', 'searchSuggest', 'hyperWeb', 'siteStyles', 'uiCss', 'overviewMode', 'indexUrl',
+  'gpuProfile', 'avolosRam', 'refererTrim', 'energyMode', 'gameShield', 'gameShieldNet', 'shieldGames'];
 async function backupData() {
   const r = await dialog.showSaveDialog(win, {
     title: 'Lesezeichen und Einstellungen sichern',
@@ -3127,6 +3285,8 @@ app.whenReady().then(async () => {
   protect.start((url, opts) => net.fetch(url, opts));
   setupUpdater();
   setInterval(tick, 1000);
+  initEnergy();
+  scheduleGameScan(4000);
   if (process.env.ELEKTRON_TEST) {
     // Testhilfe: ein paar Tabs öffnen und GX Control zeigen
     setTimeout(() => {
@@ -3139,6 +3299,7 @@ app.whenReady().then(async () => {
       if (process.env.ELEKTRON_TEST === 'web') voltWebTest();
       if (process.env.ELEKTRON_TEST === 'index') voltIndexTest();
       if (process.env.ELEKTRON_TEST === 'live') voltLiveTest();
+      if (process.env.ELEKTRON_TEST === 'avolos') avolosTest();
       if (process.env.ELEKTRON_TEST === 'gaming') { togglePanel('gx'); setGamingMode(true); }
       if (process.env.ELEKTRON_TEST === 'split') { startSplit(tabs[tabs.length - 2].id); setSplitRatio(0.55); }
       if (process.env.ELEKTRON_TEST === 'float') { startSplit(tabs[tabs.length - 2].id); const ft = createTab(HOME, { activate: false }); setTimeout(() => floatTab(ft.id), 800); setTimeout(async () => { for (const f of floatsByBar.values()) console.log('FLOAT-BAR', f.bar.webContents.getURL(), await f.bar.webContents.executeJavaScript('document.querySelector("#fav") ? document.querySelector("#fav").naturalWidth : -1')); }, 6000); }
@@ -3413,6 +3574,55 @@ app.on('before-quit', (e) => {
 app.on('window-all-closed', () => app.quit());
 
 // ------------------------------------------------------------------ Test für Volt 4.0 (ELEKTRON_TEST=volt, Bilder nach ELEKTRON_SHOTDIR)
+async function avolosTest() {
+  const dir = process.env.ELEKTRON_SHOTDIR || app.getPath('temp');
+  const wait = (ms) => new Promise(r => setTimeout(r, ms));
+  const log = (...a) => console.log('AVOLOS-TEST', ...a);
+  const shot = async (wc, name) => { try { const img = await wc.capturePage(); fs.writeFileSync(path.join(dir, name + '.png'), img.toPNG()); } catch (e) { log('SHOT-FEHLER', e.message); } };
+  log('engine', snapshot().versions.engine, 'gpu', settings.gpuProfile, 'boot', JSON.stringify(bootSettings));
+  log('sprache', i18n.current().code, '|', T('Spiel-Schutz'), '|', T('{0} beendet – Volt läuft wieder normal'.replace('{0}', 'VALORANT')));
+  // Spiel-Schutz: Spiel „starten“
+  const bg = createTab('about:blank', { activate: false });
+  await wait(800);
+  process.env.ELEKTRON_TEST_GAME = 'VALORANT-Win64-Shipping.exe';
+  await scanGames();
+  log('spiel-an', JSON.stringify(shield && { name: shield.name, own: shield.ownGaming }), 'gaming', gamingMode, 'limit-tab', netLimitKbs(bg.view.webContents));
+  togglePanel('gx');
+  await wait(1800);
+  await shot(uiView.webContents, 'avolos-gx-spiel');
+  log('gx-status', await uiView.webContents.executeJavaScript("document.getElementById('shield-status').textContent + ' | ' + document.getElementById('avolos-title').textContent + ' | ' + document.getElementById('shield-card').classList.contains('on')"));
+  // Spiel „beenden“: zweimal nicht gefunden
+  process.env.ELEKTRON_TEST_GAME = '';
+  await scanGames(); await scanGames();
+  log('spiel-aus', shield, 'gaming', gamingMode, 'limit-tab', netLimitKbs(bg.view.webContents));
+  // Von Hand Gaming-Modus an, dann Spiel: Spiel-Schutz darf ihn danach nicht ausschalten
+  setGamingMode(true);
+  process.env.ELEKTRON_TEST_GAME = 'cs2.exe';
+  await scanGames();
+  process.env.ELEKTRON_TEST_GAME = '';
+  await scanGames(); await scanGames();
+  log('hand-gaming-bleibt', gamingMode);
+  setGamingMode(false);
+  // Einstellungen
+  setSetting('energyMode', 'an'); log('energie-an', energyOn);
+  setSetting('energyMode', 'auto'); log('energie-auto', energyOn, 'akku', onBattery);
+  setSetting('gpuProfile', 'sparsam'); log('gpu', settings.gpuProfile, settings.highPerfGpu, 'neustart', snapshot().needsRestart);
+  setSetting('gpuProfile', 'leistung');
+  setSetting('shieldGames', 'MeinSpiel.exe, C:\\Spiele\\Test Game.exe'); log('eigene', JSON.stringify(settings.shieldGames));
+  process.env.ELEKTRON_TEST_GAME = 'meinspiel.exe';
+  await scanGames(); log('eigenes-spiel', shield && shield.name);
+  process.env.ELEKTRON_TEST_GAME = ''; await scanGames(); await scanGames();
+  setSetting('shieldGames', '');
+  // Referrer-Kürzung im echten Header-Filter
+  const f = sendHeadersFilter();
+  await new Promise(res => f({ url: 'https://tracker.example.net/p.gif', resourceType: 'image', requestHeaders: { Referer: 'https://www.orf.at/stories/3400000/' } }, (r) => { log('referer', r.requestHeaders && r.requestHeaders.Referer); res(); }));
+  await uiView.webContents.executeJavaScript("document.querySelector('.avolos-card').scrollIntoView()");
+  await wait(600);
+  await shot(uiView.webContents, 'avolos-gx-engine');
+  log('fertig');
+  setTimeout(() => app.exit(0), 300);
+}
+
 async function voltTest() {
   const dir = process.env.ELEKTRON_SHOTDIR || app.getPath('temp');
   const wait = (ms) => new Promise(r => setTimeout(r, ms));

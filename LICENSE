@@ -1,21 +1,96 @@
-MIT License
+Volt, Avolos und HyperSearch X – Lizenz
+=======================================
 
-Copyright (c) 2026 Elektron
+Copyright (c) 2026 Elektron. Alle Rechte vorbehalten.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+Dieses Projekt (Quellcode, Programme, Installer, Webseite, Texte, Bilder,
+Logos und alle anderen Dateien in diesem Repository) gehört Elektron.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+1. ERLAUBT
+   - Volt kostenlos über die offiziellen Wege herunterladen (GitHub-Releases,
+     https://obimokenobix.github.io/elektron-gx/ oder Microsoft Store),
+     installieren und für dich selbst benutzen – privat und beruflich.
+   - Den Link zur offiziellen Download-Seite weitergeben.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+2. NICHT ERLAUBT – ohne vorherige schriftliche Erlaubnis von Elektron
+   - den Quellcode oder Teile davon zu kopieren, in eigene Projekte zu
+     übernehmen oder als Vorlage für eigenen Code zu verwenden;
+   - das Programm, den Code oder Teile davon zu verändern oder darauf
+     aufbauende Werke zu erstellen (zum Beispiel einen eigenen Browser
+     auf Basis von Volt oder Avolos);
+   - das Programm, den Code, den Installer oder Teile davon weiterzugeben,
+     zu veröffentlichen, zu verkaufen, zu vermieten oder unter einem anderen
+     Namen anzubieten;
+   - die Namen und Logos „Volt“, „Avolos“, „Elektron“ und „HyperSearch X“
+     für eigene Produkte zu verwenden.
+
+   Dass der Quellcode auf GitHub öffentlich zu sehen ist, erlaubt nur das
+   Ansehen. Es gibt kein Recht, ihn zu kopieren oder zu verwenden.
+   Was das Gesetz trotzdem zwingend erlaubt, bleibt erlaubt.
+
+3. BESTANDTEILE VON ANDEREN
+   Volt enthält Software anderer Hersteller, unter anderem Chromium,
+   Electron und die Werbeblocker-Engine von Ghostery. Diese Teile gehören
+   ihren Herstellern und stehen unter deren eigenen Lizenzen (siehe
+   LICENSES.chromium.html und LICENSE.electron.txt im Installationsordner
+   sowie die Lizenzdateien der einzelnen Pakete). Für sie gilt diese Lizenz
+   nicht.
+
+4. FRÜHERE VERSIONEN
+   Volt bis einschließlich Version 4.4.0 wurde unter der MIT-Lizenz
+   veröffentlicht. Für genau diese älteren Versionen gilt die MIT-Lizenz
+   weiter. Ab Version 4.5.0 gilt ausschließlich diese Lizenz.
+
+5. KEINE GEWÄHRLEISTUNG
+   Volt wird kostenlos und so, wie es ist, bereitgestellt – ohne
+   Gewährleistung. Soweit gesetzlich zulässig, haftet Elektron nicht für
+   Schäden, die durch die Nutzung entstehen.
+
+Für Anfragen und Erlaubnisse: https://github.com/obimokenobix/elektron-gx/issues
+
+
+-------------------------------------------------------------------------------
+ENGLISH
+
+Volt, Avolos and HyperSearch X – License
+Copyright (c) 2026 Elektron. All rights reserved.
+
+This project (source code, programs, installer, website, texts, images, logos
+and all other files in this repository) belongs to Elektron.
+
+1. PERMITTED
+   - Downloading Volt free of charge through the official channels (GitHub
+     Releases, https://obimokenobix.github.io/elektron-gx/ or the Microsoft
+     Store), installing it and using it yourself – privately and at work.
+   - Sharing the link to the official download page.
+
+2. NOT PERMITTED – without prior written permission from Elektron
+   - copying the source code or any part of it, using it in your own projects
+     or as a template for your own code;
+   - modifying the program, the code or any part of it, or creating works based
+     on it (for example your own browser based on Volt or Avolos);
+   - distributing, publishing, selling, renting or offering the program, the
+     code, the installer or any part of them under another name;
+   - using the names and logos "Volt", "Avolos", "Elektron" and
+     "HyperSearch X" for your own products.
+
+   The source code being publicly visible on GitHub only allows viewing it.
+   It grants no right to copy or use it. Anything the law mandatorily permits
+   remains permitted.
+
+3. THIRD-PARTY COMPONENTS
+   Volt contains software by other vendors, including Chromium, Electron and
+   Ghostery's ad-blocking engine. These parts belong to their vendors and are
+   licensed under their own licenses (see LICENSES.chromium.html and
+   LICENSE.electron.txt in the installation folder and the license files of the
+   individual packages). This license does not apply to them.
+
+4. EARLIER VERSIONS
+   Volt up to and including version 4.4.0 was released under the MIT License.
+   The MIT License continues to apply to exactly those earlier versions. From
+   version 4.5.0 on, only this license applies.
+
+5. NO WARRANTY
+   Volt is provided free of charge and "as is", without warranty of any kind.
+   To the extent permitted by law, Elektron is not liable for any damages
+   arising from its use.
