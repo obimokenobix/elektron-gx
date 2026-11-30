@@ -42,6 +42,7 @@
       "passwords.js",
       "vpn.js",
       "funkia.js",
+      "sync.js",
       "extras.js",
       "privacy.js",
       "favicons.js",

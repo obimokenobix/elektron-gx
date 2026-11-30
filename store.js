@@ -36,6 +36,7 @@ function createStore(dir) {
   const hist = new JsonFile(path.join(dir, 'history.json'), { items: [] });
   const dl = new JsonFile(path.join(dir, 'downloads.json'), { items: [] });
   if (!Array.isArray(bm.data.items)) bm.data = { items: [] };
+  if (!Array.isArray(bm.data.removed)) bm.data.removed = []; // für Volt Sync: gelöschte Lesezeichen { url, at }
   if (!Array.isArray(hist.data.items)) hist.data = { items: [] };
   if (!Array.isArray(dl.data.items)) dl.data = { items: [] };
 
@@ -62,8 +63,29 @@ function createStore(dir) {
       return b;
     },
     removeBookmark(id) {
-      bm.data.items = bm.data.items.filter(b => b.id !== id);
+      const b = bm.data.items.find(x => x.id === id);
+      bm.data.items = bm.data.items.filter(x => x.id !== id);
+      if (b && /^https?:/i.test(b.url)) {
+        bm.data.removed = bm.data.removed.filter(r => r.url !== b.url).concat({ url: b.url, at: Date.now() }).slice(-500);
+      }
       bm.save();
+    },
+    removedBookmarks: () => bm.data.removed,
+    /** Stand aus Volt Sync übernehmen: fehlende hinzufügen, auf anderen Geräten gelöschte entfernen. */
+    applySyncedBookmarks(list, removed) {
+      let changed = 0;
+      const gone = new Map((removed || []).map(r => [norm(r.url), r.at || 0]));
+      const before = bm.data.items.length;
+      bm.data.items = bm.data.items.filter(b => { const at = gone.get(norm(b.url)); return !(at && at >= (b.created || 0)); });
+      changed += before - bm.data.items.length;
+      for (const { url, title, added } of list || []) {
+        if (!/^https?:/i.test(url) || store.findBookmark(url)) continue;
+        bm.data.items.push({ id: uid(), url, title: title || url, created: added || Date.now() });
+        changed++;
+      }
+      bm.data.removed = (removed || []).slice(-500);
+      if (changed) bm.save(); else bm.save(5000);
+      return changed;
     },
     moveBookmark(id, toIndex) {
       const i = bm.data.items.findIndex(b => b.id === id);

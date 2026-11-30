@@ -308,6 +308,20 @@
         </div>
         <button class="ghost-btn" id="open-passwords" type="button">Passwörter verwalten</button>
       </div>
+      <div class="card sync-card">
+        <h2>Volt Sync <span class="tag">Neu</span></h2>
+        <p>Lesezeichen, Passwörter und offene Tabs zwischen deinen PCs und deinem Handy abgleichen – ohne Konto: Volt legt eine verschlüsselte Datei in deinen OneDrive- oder Google-Drive-Ordner. Ohne dein Sync-Passwort kann sie niemand lesen.</p>
+        <p class="avolos-note" id="sync-info"></p>
+        <div class="sync-setup" id="sync-setup">
+          <input id="sync-pass" type="password" placeholder="Sync-Passwort (mind. 8 Zeichen)" autocomplete="new-password">
+          <button class="accent-btn" id="sync-connect" type="button">Ordner wählen &amp; verbinden</button>
+        </div>
+        <div class="sync-acts" id="sync-acts" hidden>
+          <button class="ghost-btn" id="sync-now" type="button">Jetzt abgleichen</button>
+          <button class="ghost-btn" id="sync-tabs" type="button">Tabs von anderen Geräten</button>
+          <button class="ghost-btn" id="sync-off" type="button">Trennen</button>
+        </div>
+      </div>
       <div class="card">
         <div class="row">
           <div><h2>Schutz vor Fingerprinting</h2><p>Webseiten können dich schwerer an deinem PC wiedererkennen (Canvas, Grafikkarten-Name, CPU-Kerne).</p></div>
