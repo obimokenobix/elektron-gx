@@ -39,6 +39,7 @@
       "hyper.js",
       "avolos.js",
       "passwords.js",
+      "vpn.js",
       "extras.js",
       "privacy.js",
       "favicons.js",
@@ -114,7 +115,16 @@
         "de-DE"
       ],
       "showNameOnTiles": false
-    }
+    },
+    "extraResources": [
+      {
+        "from": "build/tor",
+        "to": "tor",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ]
   },
   "repository": {
     "type": "git",

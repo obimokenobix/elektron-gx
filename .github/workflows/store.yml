@@ -19,6 +19,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Tor für das VPN holen (Signatur wird geprüft)
+        run: node scripts/fetch-tor.js build/tor
       - name: Store-Paket bauen
         run: npx electron-builder --win appx --publish never
       - uses: actions/upload-artifact@v4

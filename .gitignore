@@ -3,3 +3,4 @@ dist/
 *.zip
 *.exe
 *.mp4
+build/tor/

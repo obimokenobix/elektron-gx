@@ -18,6 +18,7 @@ const { execFile } = require('child_process');
 const crypto = require('crypto');
 const avolos = require('./avolos');
 const passwords = require('./passwords');
+const vpn = require('./vpn');
 // Der Browser hieß früher „Elektron GX“ und „Elektron“ (jetzt Volt) – Lesezeichen, Verlauf und Einstellungen bleiben im bisherigen Ordner
 try { app.setPath('userData', path.join(app.getPath('appData'), 'Elektron GX')); } catch {}
 const { createStore } = require('./store');
@@ -110,6 +111,8 @@ const DEFAULTS = {
   gameShield: true,        // Spiel-Schutz: läuft ein PC-Spiel, schützt Volt dessen Ping und Leistung
   gameShieldNet: true,     // Spiel-Schutz: Bandbreite der Tabs drosseln und Downloads pausieren
   shieldGames: [],         // eigene Spiele für den Spiel-Schutz (Programmnamen, z. B. meinspiel.exe)
+  vpnOn: false,            // VPN (Tor) beim Start wieder einschalten, wenn es zuletzt an war
+  vpnLocation: 'auto',     // VPN-Standort: auto oder Ländercode (at, de, us …)
   passwordManager: true,   // Passwort-Manager: Passwörter speichern und ausfüllen (verschlüsselt auf diesem PC)
   unlockFps: false,
   maxSecurity: false,      // V8 ohne JIT (wie Edge „Verstärkte Sicherheit“) – sicherer, aber langsamer
@@ -420,6 +423,7 @@ function snapshot() {
       passwordManager: settings.passwordManager
     },
     passwords: { count: passwordsReady ? passwords.count() : 0, available: passwordsReady && passwords.available() },
+    vpn: vpn.status(),
     avolos: { energy: energyOn, battery: onBattery, game: shield ? shield.name : null, memFreed: avolosMemFreed, referrers: referrersTrimmed },
     needsRestart: settings.gpuProfile !== bootSettings.gpuProfile || settings.unlockFps !== bootSettings.unlockFps || settings.maxSecurity !== bootSettings.maxSecurity,
     versions: { app: app.getVersion(), chrome: process.versions.chrome, electron: process.versions.electron, engine: avolos.NAME + ' ' + avolos.VERSION }
@@ -484,7 +488,66 @@ async function setFrozen(tab, frozen, reason) {
 
 // WebRTC (Video-Chat-Technik) darf die lokale/echte IP-Adresse nicht verraten – auch nicht hinter einem VPN
 function applyWebRtcPolicy(wc) {
-  try { if (wc && !wc.isDestroyed()) wc.setWebRTCIPHandlingPolicy(settings.webrtcProtect ? 'default_public_interface_only' : 'default'); } catch {}
+  // Mit VPN: WebRTC nur noch über den Proxy – sonst könnte ein Video-Chat deine echte IP verraten
+  const policy = vpn.isOn() ? 'disable_non_proxied_udp' : settings.webrtcProtect ? 'default_public_interface_only' : 'default';
+  try { if (wc && !wc.isDestroyed()) wc.setWebRTCIPHandlingPolicy(policy); } catch {}
+}
+
+// ------------------------------------------------------------------ VPN (Tor)
+let vpnLast = 'off';
+function initVpn() {
+  vpn.init({
+    dataDir: app.getPath('userData'),
+    applyProxy: async (rules) => {
+      const sess = [mainSes, privateSes].filter(Boolean);
+      for (const ses of sess) {
+        await ses.setProxy(rules ? { proxyRules: rules, proxyBypassRules: '<local>' } : { mode: 'direct' });
+        try { await ses.closeAllConnections(); } catch {}
+      }
+    },
+    onChange: (st) => {
+      if (st.status !== vpnLast) {
+        if (st.status === 'on') toast('VPN verbunden – {0}'.replace('{0}', st.locationName), { kind: 'gaming' });
+        else if (st.status === 'error') toast('VPN: {0}'.replace('{0}', st.error || 'Fehler'));
+        else if (st.status === 'off' && vpnLast !== 'off') toast('VPN aus');
+        vpnLast = st.status;
+        allWebContents().forEach(applyWebRtcPolicy);
+      }
+      pushState();
+    }
+  });
+  if (settings.vpnOn && vpn.available()) vpn.start(settings.vpnLocation);
+}
+function vpnToggle(on = !(vpn.status().status === 'on' || vpn.status().status === 'connecting')) {
+  settings.vpnOn = on; saveSettings();
+  if (on) {
+    if (!vpn.available()) { toast('VPN ist in dieser Installation nicht enthalten – bitte Volt neu installieren'); settings.vpnOn = false; return; }
+    vpn.start(settings.vpnLocation);
+  } else vpn.stop();
+}
+function vpnSetLocation(code) {
+  settings.vpnLocation = vpn.validLocation(code); saveSettings();
+  if (settings.vpnOn) vpn.start(settings.vpnLocation);
+  else vpnToggle(true);
+}
+function showVpnMenu() {
+  const st = vpn.status();
+  const on = st.status === 'on' || st.status === 'connecting';
+  const statusText = st.status === 'on' ? `Verbunden – ${st.locationName}`
+    : st.status === 'connecting' ? `Verbinde … ${st.percent} %`
+    : st.status === 'error' ? `Fehler: ${st.error}` : 'Nicht verbunden';
+  Menu.buildFromTemplate([
+    { label: T(statusText), enabled: false },
+    { label: T(on ? 'VPN ausschalten' : 'VPN einschalten'), click: () => vpnToggle(!on) },
+    { type: 'separator' },
+    { label: T('Standort'), enabled: false },
+    ...vpn.LOCATIONS.map(([code, name]) => ({
+      label: `${vpn.FLAGS[code] || ''}  ${T(name)}`, type: 'radio', checked: settings.vpnLocation === code,
+      click: () => vpnSetLocation(code)
+    })),
+    { type: 'separator' },
+    { label: T('Kostenlos über das Tor-Netzwerk – langsamer als normales Surfen, manche Seiten blockieren Tor.'), enabled: false }
+  ]).popup({ window: win });
 }
 
 // Wirksames Bandbreiten-Limit (KB/s) für eine Seite – 0 = keins.
@@ -2106,6 +2169,7 @@ ipcMain.on('ui:cmd', (e, name, ...args) => {
     }
     case 'openInternal': if (['bookmarks', 'history', 'downloads', 'extensions', 'welcome', 'design', 'search', 'passwords'].includes(args[0])) openInternal(args[0]); break;
     case 'pwSave': savePendingPassword(String(args[0] || '')); break;
+    case 'vpnMenu': showVpnMenu(); break;
     case 'chooseBg': chooseBackground(); break;
     case 'screenshot': screenshot(!!args[0]); break;
     case 'shieldMenu': showShieldMenu(); break;
@@ -2234,6 +2298,7 @@ function ensurePrivateSession() {
   if (privateSes) return;
   privateSes = session.fromPartition(PRIVATE_PARTITION);
   configureSession(privateSes);
+  if (vpn.isOn()) privateSes.setProxy({ proxyRules: `socks5://127.0.0.1:${vpn.status().port}`, proxyBypassRules: '<local>' }).catch(() => {});
   if (blocker && settings.adblock) enableAdblockOn(privateSes);
 }
 
@@ -2561,7 +2626,7 @@ async function readerMode() {
 const BACKUP_KEYS = ['accent', 'accentNormal', 'style', 'background', 'preferredAI', 'ramLimit', 'cpuLimit', 'netLimit',
   'autoSleep', 'adblock', 'ytSkip', 'camera', 'mic', 'autoPip', 'showBookmarkBar', 'freezeOnMinimize', 'restoreSession',
   'httpsOnly', 'phishingProtect', 'scanDownloads', 'cloudScan', 'secureDns', 'blockThirdPartyCookies', 'fingerprintProtect', 'cleanLinks', 'gpc', 'webrtcProtect', 'preconnect', 'searchEngine', 'searchSuggest', 'hyperWeb', 'siteStyles', 'uiCss', 'overviewMode', 'indexUrl',
-  'gpuProfile', 'avolosRam', 'refererTrim', 'energyMode', 'gameShield', 'gameShieldNet', 'shieldGames', 'passwordManager'];
+  'gpuProfile', 'avolosRam', 'refererTrim', 'energyMode', 'gameShield', 'gameShieldNet', 'shieldGames', 'passwordManager', 'vpnLocation'];
 async function backupData() {
   const r = await dialog.showSaveDialog(win, {
     title: 'Lesezeichen und Einstellungen sichern',
@@ -3369,6 +3434,7 @@ app.whenReady().then(async () => {
   protect.start((url, opts) => net.fetch(url, opts));
   setupUpdater();
   setInterval(tick, 1000);
+  initVpn();
   initEnergy();
   scheduleGameScan(4000);
   if (process.env.ELEKTRON_TEST) {
@@ -3385,6 +3451,7 @@ app.whenReady().then(async () => {
       if (process.env.ELEKTRON_TEST === 'live') voltLiveTest();
       if (process.env.ELEKTRON_TEST === 'avolos') avolosTest();
       if (process.env.ELEKTRON_TEST === 'passwords') passwordsTest();
+      if (process.env.ELEKTRON_TEST === 'vpn') vpnTest();
       if (process.env.ELEKTRON_TEST === 'gaming') { togglePanel('gx'); setGamingMode(true); }
       if (process.env.ELEKTRON_TEST === 'split') { startSplit(tabs[tabs.length - 2].id); setSplitRatio(0.55); }
       if (process.env.ELEKTRON_TEST === 'float') { startSplit(tabs[tabs.length - 2].id); const ft = createTab(HOME, { activate: false }); setTimeout(() => floatTab(ft.id), 800); setTimeout(async () => { for (const f of floatsByBar.values()) console.log('FLOAT-BAR', f.bar.webContents.getURL(), await f.bar.webContents.executeJavaScript('document.querySelector("#fav") ? document.querySelector("#fav").naturalWidth : -1')); }, 6000); }
@@ -3644,6 +3711,7 @@ app.on('web-contents-created', (e, wc) => {
 
 app.on('before-quit', (e) => {
   if (gamingMode) restorePriority();
+  vpn.stop(true);
   store.flushAll();
   if (settings.clearOnExit && !quitting && mainSes) {
     e.preventDefault();
@@ -3659,6 +3727,51 @@ app.on('before-quit', (e) => {
 app.on('window-all-closed', () => app.quit());
 
 // ------------------------------------------------------------------ Test für Volt 4.0 (ELEKTRON_TEST=volt, Bilder nach ELEKTRON_SHOTDIR)
+async function vpnTest() {
+  const dir = process.env.ELEKTRON_SHOTDIR || app.getPath('temp');
+  const wait = (ms) => new Promise(r => setTimeout(r, ms));
+  const log = (...a) => console.log('VPN-TEST', ...a);
+  const http = require('http');
+  const srv = await new Promise(res => { const x = http.createServer((q, r) => { r.setHeader('Content-Type', 'text/html'); r.end('<title>ok</title><p id=t>ueber-vpn</p>'); }).listen(0, '127.0.0.1', () => res(x)); });
+  const url = `http://volt-vpn-test.example:${srv.address().port}/`;
+  settings.httpsOnly = false;
+  const until = async (fn, ms = 8000) => { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return true; await wait(100); } return false; };
+  log('verfuegbar', vpn.available(), 'status', vpn.status().status);
+  // 1) ohne VPN: .example nicht erreichbar
+  const t = createTab(url); await wait(2500);
+  log('ohne-vpn-geladen', await t.view.webContents.executeJavaScript(`!!document.getElementById('t')`).catch(() => false));
+  // 2) einschalten
+  vpnToggle(true);
+  log('verbindet', vpn.status().status);
+  log('verbunden', await until(() => vpn.isOn()), vpn.status().percent, vpn.status().locationName);
+  t.view.webContents.loadURL(url); await wait(1500);
+  log('mit-vpn-geladen', await t.view.webContents.executeJavaScript(`document.getElementById('t') && document.getElementById('t').textContent`).catch(e => e.message));
+  log('webrtc', t.view.webContents.getWebRTCIPHandlingPolicy());
+  const flog = process.env.FAKE_TOR_LOG ? fs.readFileSync(process.env.FAKE_TOR_LOG, 'utf8') : '';
+  log('ueber-proxy', /CONNECT volt-vpn-test\.example/.test(flog));
+  // 3) Standort wechseln
+  vpnSetLocation('de');
+  await wait(300);
+  log('standort', await until(() => vpn.isOn()), vpn.status().location, /ExitNodes \{de\}/.test(fs.readFileSync(path.join(app.getPath('userData'), 'torrc'), 'utf8')));
+  // 4) privater Tab nutzt auch das VPN
+  const pt = createTab(url, { private: true }); await wait(1800);
+  log('privat-ueber-vpn', await pt.view.webContents.executeJavaScript(`!!document.getElementById('t')`).catch(() => false));
+  // Screenshot der Leiste
+  try { fs.writeFileSync(path.join(dir, 'vpn-leiste.png'), (await uiView.webContents.capturePage()).toPNG()); } catch {}
+  // 5) ausschalten → direkt
+  vpnToggle(false); await wait(800);
+  t.view.webContents.loadURL(url); await wait(2500);
+  log('aus', vpn.status().status, 'geladen', await t.view.webContents.executeJavaScript(`!!document.getElementById('t')`).catch(() => false), 'webrtc', t.view.webContents.getWebRTCIPHandlingPolicy());
+  log('gemerkt', settings.vpnOn, settings.vpnLocation);
+  // 6) Tor fehlt → klare Meldung
+  process.env.ELEKTRON_TOR = '/gibt/es/nicht';
+  vpnToggle(true); await wait(300);
+  log('ohne-tor', vpn.status().available, settings.vpnOn);
+  srv.close();
+  log('fertig');
+  setTimeout(() => app.exit(0), 300);
+}
+
 async function passwordsTest() {
   const dir = process.env.ELEKTRON_SHOTDIR || app.getPath('temp');
   const wait = (ms) => new Promise(r => setTimeout(r, ms));

@@ -1,0 +1,30 @@
+# Vorübergehend: prüft auf Windows, ob fetch-tor.js Tor holt, die Signatur stimmt und Tor sich verbindet.
+name: Tor-Test
+on:
+  push:
+    branches: [passwort-manager]
+jobs:
+  tor:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Tor holen und Signatur prüfen
+        run: node scripts/fetch-tor.js build/tor
+      - name: Tor starten (Standort Deutschland) und über Tor eine Seite abrufen
+        shell: pwsh
+        run: |
+          $d = Join-Path $env:RUNNER_TEMP 'tord'; New-Item -ItemType Directory -Force $d | Out-Null
+          $rc = Join-Path $env:RUNNER_TEMP 'torrc'
+          @("SocksPort 127.0.0.1:19050","DataDirectory $d","ClientOnly 1","Log notice stdout","GeoIPFile $PWD\build\tor\data\geoip","GeoIPv6File $PWD\build\tor\data\geoip6","ExitNodes {de}","StrictNodes 1") | Set-Content $rc
+          $log = Join-Path $env:RUNNER_TEMP 'tor.log'
+          $p = Start-Process -FilePath "build\tor\tor\tor.exe" -ArgumentList "-f",$rc -RedirectStandardOutput $log -PassThru -WindowStyle Hidden
+          $ok = $false
+          for ($i = 0; $i -lt 90; $i++) { Start-Sleep 2; if ((Get-Content $log -Raw) -match 'Bootstrapped 100%') { $ok = $true; break } }
+          Get-Content $log | Select-Object -Last 8
+          if (-not $ok) { Stop-Process -Id $p.Id -Force; throw 'Tor hat sich nicht verbunden' }
+          curl.exe -s --socks5-hostname 127.0.0.1:19050 https://check.torproject.org/api/ip
+          ""
+          curl.exe -s --socks5-hostname 127.0.0.1:19050 https://ipinfo.io/country
+          Stop-Process -Id $p.Id -Force
