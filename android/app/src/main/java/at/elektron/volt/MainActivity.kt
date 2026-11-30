@@ -59,7 +59,7 @@ class MainActivity : Activity() {
     private val accent = Color.parseColor("#FF2D55")
     private val bg = Color.parseColor("#0B0B10")
     private val card = Color.parseColor("#17171F")
-    private val text = Color.parseColor("#EDEDF2")
+    private val fg = Color.parseColor("#EDEDF2")
 
     // ------------------------------------------------------------ Oberfläche
     @SuppressLint("SetJavaScriptEnabled")
@@ -78,7 +78,7 @@ class MainActivity : Activity() {
             setSingleLine(true)
             hint = "Suchen oder Adresse eingeben"
             setHintTextColor(Color.parseColor("#7A7A88"))
-            setTextColor(text)
+            setTextColor(fg)
             textSize = 15f
             imeOptions = EditorInfo.IME_ACTION_GO
             inputType = InputType.TYPE_TEXT_VARIATION_URI
@@ -360,7 +360,7 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------ Kleinkram
     private fun iconButton(res: Int, desc: String, onClick: (View) -> Unit) = ImageButton(this).apply {
-        setImageResource(res); contentDescription = desc; setColorFilter(text)
+        setImageResource(res); contentDescription = desc; setColorFilter(fg)
         background = null; setPadding(dp(10), dp(10), dp(10), dp(10))
         setOnClickListener { onClick(it) }
     }
