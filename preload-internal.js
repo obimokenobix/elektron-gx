@@ -9,7 +9,7 @@ if (location.protocol === 'elektron:') {
   contextBridge.exposeInMainWorld('elektron', {
     invoke: (name, ...args) => ipcRenderer.invoke('internal', name, ...args),
     on: (channel, fn) => {
-      if (!['downloads-changed', 'bookmarks-changed', 'history-changed', 'extensions-changed', 'look-changed'].includes(channel)) return;
+      if (!['downloads-changed', 'bookmarks-changed', 'history-changed', 'extensions-changed', 'look-changed', 'passwords-changed'].includes(channel)) return;
       ipcRenderer.on('internal:' + channel, (_e, data) => fn(data));
     }
   });
@@ -172,6 +172,8 @@ if (location.protocol === 'https:' || location.protocol === 'http:') {
       } });
     } catch {}
   }
+  // Passwort-Manager (nur im Hauptfenster, nur https): Anmeldung erkennen und gespeicherte Daten ausfüllen
+  if (cfg && cfg.pw && window.top === window) passwordHelper();
   // AMP-Seiten: zur Originalseite wechseln (nur im Hauptfenster der Seite)
   if (cfg && cfg.deamp && window.top === window) {
     document.addEventListener('DOMContentLoaded', () => {
@@ -182,4 +184,77 @@ if (location.protocol === 'https:' || location.protocol === 'http:') {
       if (href && /^https?:/.test(href) && href !== location.href) ipcRenderer.send('deamp', href);
     });
   }
+}
+
+/*
+ * Passwort-Manager – läuft getrennt vom Code der Webseite (isolierte Welt).
+ * Erkennt das Absenden einer Anmeldung und füllt gespeicherte Zugangsdaten erst aus,
+ * wenn du ein Anmeldefeld anklickst. Die Seite selbst kann Volt nicht nach Passwörtern fragen.
+ */
+function passwordHelper() {
+  const isPw = (el) => !!el && el.tagName === 'INPUT' && el.type === 'password';
+  const visible = (el) => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
+  const textLike = (el) => el.tagName === 'INPUT' && /^(text|email|tel|)$/.test(el.type) && visible(el);
+
+  // Benutzername-Feld zu einem Passwortfeld: zuerst autocomplete="username"/E-Mail, sonst das letzte Textfeld davor
+  function userFieldFor(pw) {
+    const scope = pw.form || document;
+    const inputs = Array.from(scope.querySelectorAll('input')).filter(textLike);
+    const marked = inputs.find(i => /\b(username|email)\b/i.test(i.autocomplete || ''));
+    if (marked) return marked;
+    let best = null;
+    for (const i of inputs) if (i.compareDocumentPosition(pw) & Node.DOCUMENT_POSITION_FOLLOWING) best = i;
+    return best;
+  }
+
+  let lastSent = '';
+  function capture(scope) {
+    const pws = Array.from((scope || document).querySelectorAll('input[type="password"]')).filter(p => p.value);
+    if (!pws.length) return;
+    const pw = pws[pws.length - 1];                 // bei „Passwort ändern“ das neue (letzte) Feld
+    const u = userFieldFor(pws[0]);
+    const username = u ? u.value.trim() : '';
+    const key = username + '\n' + pw.value;
+    if (key === lastSent) return;
+    lastSent = key;
+    ipcRenderer.send('pw-capture', username, pw.value);
+  }
+  const SUBMIT_WORDS = /(log\s*in|sign\s*in|anmelden|einloggen|weiter|next|continue|submit|registrieren|sign\s*up|speichern|save|ändern|change)/i;
+  document.addEventListener('submit', (e) => capture(e.target), true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && isPw(e.target)) capture(e.target.form); }, true);
+  document.addEventListener('click', (e) => {
+    const b = e.target && e.target.closest && e.target.closest('button, input[type="submit"], [role="button"]');
+    if (!b) return;
+    const form = b.form || b.closest('form');
+    if (!form && !SUBMIT_WORDS.test(b.textContent || b.value || '')) return;
+    if (form && b.type !== 'submit' && !SUBMIT_WORDS.test(b.textContent || b.value || '')) return;
+    setTimeout(() => capture(form), 0);
+  }, true);
+
+  // Ausfüllen: erst beim Anklicken eines Anmeldefeldes
+  const filled = new WeakSet();
+  const nativeSet = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  const setValue = (el, v) => {
+    nativeSet.call(el, v);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  async function fill(target) {
+    const scope = target.form || document;
+    const pw = isPw(target) ? target : scope.querySelector('input[type="password"]');
+    if (!pw || filled.has(pw) || pw.value || /new-password/i.test(pw.autocomplete || '')) return;
+    const u = userFieldFor(pw);
+    if (!isPw(target) && target !== u) return;     // nur Benutzername- oder Passwortfeld
+    filled.add(pw);
+    let c = null;
+    try { c = await ipcRenderer.invoke('pw-get', u ? u.value : ''); } catch {}
+    if (!c || !c.password || pw.value) return;
+    if (u && !u.value && c.username) setValue(u, c.username);
+    setValue(pw, c.password);
+    lastSent = (c.username || '') + '\n' + c.password; // nicht erneut nach dem Speichern fragen
+  }
+  document.addEventListener('focusin', (e) => {
+    const t = e.target;
+    if (t && t.tagName === 'INPUT' && (isPw(t) || textLike(t))) fill(t);
+  }, true);
 }

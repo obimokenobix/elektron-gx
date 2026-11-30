@@ -454,3 +454,9 @@ body.style-normal .pill-btn.on, body.style-normal #omnibox:focus-within { box-sh
 .avolos-note { margin-top: 6px; font-size: 11.5px; color: var(--text-3); }
 .avolos-note:empty { display: none; }
 .avolos-note.on { color: var(--accent); }
+
+/* VPN-Knopf */
+#vpn.connecting { color: var(--text); border-color: var(--accent); animation: vpn-pulse 1.2s ease-in-out infinite; }
+#vpn.error { color: #ff6b70; border-color: #ff6b70; }
+#vpn-label { font-variant-numeric: tabular-nums; }
+@keyframes vpn-pulse { 50% { border-color: transparent; } }

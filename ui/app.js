@@ -162,6 +162,7 @@ $('#home').addEventListener('click', () => gx.cmd('home'));
 $('#zoom').addEventListener('click', () => gx.cmd('zoomReset'));
 $('#menu').addEventListener('click', () => gx.cmd('menu'));
 $('#gaming').addEventListener('click', () => gx.cmd('gamingMode'));
+$('#vpn').addEventListener('click', () => gx.cmd('vpnMenu'));
 $('#pip').addEventListener('click', () => gx.cmd('pip'));
 $('#float').addEventListener('click', () => gx.cmd('float'));
 $('#split').addEventListener('click', () => gx.cmd('split'));
@@ -278,6 +279,12 @@ function renderToolbar() {
   sh.title = 'Schutz für diese Seite (klicken)';
   const g = $('#gaming');
   g.classList.toggle('on', state.gamingMode);
+  const v = state.vpn || {}, vb = $('#vpn');
+  vb.classList.toggle('on', v.status === 'on');
+  vb.classList.toggle('connecting', v.status === 'connecting');
+  vb.classList.toggle('error', v.status === 'error');
+  $('#vpn-label').textContent = v.status === 'on' ? `VPN ${v.flag || ''}` : v.status === 'connecting' ? `VPN ${v.percent || 0} %` : 'VPN';
+  vb.title = v.status === 'on' ? `VPN verbunden – ${v.locationName}` : v.status === 'connecting' ? 'VPN verbindet …' : v.status === 'error' ? `VPN: ${v.error || 'Fehler'}` : 'VPN – Standort wählen und einschalten';
   const star = $('#star');
   star.hidden = !n.canBookmark;
   star.classList.toggle('on', !!n.bookmarked);
@@ -521,6 +528,7 @@ function renderLanguage() {
 }
 $('#lang-btn').addEventListener('click', () => gx.cmd('openLanguages'));
 $('#design-btn').addEventListener('click', () => gx.cmd('openInternal', 'design'));
+$('#open-passwords').addEventListener('click', () => gx.cmd('openInternal', 'passwords'));
 $('#shield-games-save').addEventListener('click', () => gx.cmd('setSetting', 'shieldGames', $('#shield-games').value));
 $('#shield-games').addEventListener('keydown', (e) => { if (e.key === 'Enter') gx.cmd('setSetting', 'shieldGames', $('#shield-games').value); });
 $('#index-url-save').addEventListener('click', () => gx.cmd('setSetting', 'indexUrl', $('#index-url').value.trim()));

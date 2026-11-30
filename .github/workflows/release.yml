@@ -46,6 +46,10 @@ jobs:
         if: steps.ver.outputs.exists == 'false'
         run: npm ci
 
+      - name: Tor für das VPN holen (Signatur des Tor-Projekts wird geprüft)
+        if: steps.ver.outputs.exists == 'false'
+        run: node scripts/fetch-tor.js build/tor
+
       - name: Windows-Installer bauen
         if: steps.ver.outputs.exists == 'false' && env.SIGN != 'true'
         run: npx electron-builder --win --publish never
@@ -68,6 +72,10 @@ jobs:
           Get-Content $out
           $r = Get-Content $out | ConvertFrom-Json
           if (-not $r.ok) { throw 'Starttest fehlgeschlagen' }
+          $tor = "dist/win-unpacked/resources/tor/tor/tor.exe"
+          if (-not (Test-Path $tor)) { throw 'tor.exe fehlt im Programm – VPN würde nicht funktionieren' }
+          & $tor --version
+          if ($LASTEXITCODE -ne 0) { throw 'tor.exe startet nicht' }
 
       # ---------------------------------------------------------------- Signieren (SignPath)
       - name: Programm zum Signieren hochladen
