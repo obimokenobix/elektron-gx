@@ -45,7 +45,13 @@
 - **Willkommensseite beim ersten Start** mit empfohlenen Erweiterungen (Malwarebytes Browser Guard, Bitwarden, optional Avast) zum Ankreuzen
 - **Automatische Updates** über GitHub Releases; als Standardbrowser auswählbar
 
-**Neu in 4.7 – Funkia KI (offline)**
+**Neu in 4.7.1 – Funkia KI, Volt Sync, Volt Store und Volt für Android**
+
+- **Volt Sync** (`sync.js`): Lesezeichen, Passwörter und offene Tabs zwischen PCs und Handy abgleichen – ohne Konto und ohne eigenen Server. Volt legt die verschlüsselte Datei `Volt-Sync.voltsync` in einen Ordner deiner Wahl (OneDrive, Google Drive …); AES-256-GCM, Schlüssel per PBKDF2-SHA256 (310 000 Runden) aus deinem Sync-Passwort. Gelöschte Lesezeichen/Passwörter werden mit abgeglichen, pro Eintrag gewinnt der neueste Stand. GX Control → Schutz → Volt Sync; „Tabs von anderen Geräten“ öffnet Tabs vom anderen PC oder Handy
+- **Volt Store**: die Erweiterungsseite zeigt 20 handverlesene Erweiterungen mit Kategorien (Sicherheit, YouTube, Twitch, Gaming, Design, Schreiben, KI, Entwickler)
+- **Volt für Android** (`android/`): eigener Browser fürs Handy (WebView, DuckDuckGo-Suche, Lesezeichen, Downloads) mit Volt Sync – liest und schreibt dieselbe Sync-Datei wie Volt für Windows (Passwörter werden auf dem Handy nicht angezeigt, aber unverändert mitgeschrieben). Das APK hängt an jedem Release; gebaut wird es im Release-Workflow (Job `android`). Ein fester Signierschlüssel kommt über die Secrets `VOLT_ANDROID_KEYSTORE_B64` und `VOLT_ANDROID_KEYSTORE_PASSWORD`, sonst wird ein Vorschau-Schlüssel benutzt
+
+**Funkia KI (offline)**
 
 - **Funkia** (`funkia.js`, Seite `elektron://start/funkia.html`): die eingebaute KI – läuft komplett auf dem PC über llama.cpp (`node-llama-cpp`, Grafikkarte über Vulkan, sonst Prozessor). Kein Konto, kein API-Schlüssel, keine Daten verlassen den PC
 - Ein Modell für alle Modi: **Profi, Witzig, Kreativ, Übersetzer, Coder, Lehrer, Denker** (Denker zeigt seinen Gedankengang). Modell: Qwen3.5-2B (Q4_K_M, Apache-2.0), wird beim ersten Öffnen einmalig geladen (1,3 GB, Fortsetzen möglich, feste SHA-256-Prüfsumme) – nicht im Setup, damit Updates klein bleiben

@@ -1,7 +1,7 @@
 {
   "name": "elektron-gx",
   "productName": "Volt",
-  "version": "4.7.0",
+  "version": "4.7.1",
   "description": "Volt – der schnelle, sichere Gaming-Browser von Elektron",
   "main": "main.js",
   "author": "Elektron",
