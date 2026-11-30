@@ -1,34 +1,36 @@
-// Vorübergehender Test: lädt das Funkia-Modell, prüft SHA-256 und lässt es auf Deutsch antworten.
+// Vorübergehender Test: lädt das Funkia-Modell und testet funkia.js (alle Modi, Abbrechen, Entladen).
 import fs from 'fs';
-import crypto from 'crypto';
 import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
-import { getLlama, LlamaChatSession } from 'node-llama-cpp';
+import { createRequire } from 'module';
+const require = createRequire(import.meta.url);
+const funkia = require('../funkia.js');
 
-const url = process.argv[2];
-const file = '/tmp/funkia.gguf';
-const t0 = Date.now();
-const r = await fetch(url, { redirect: 'follow' });
-if (!r.ok) throw new Error('Download ' + r.status);
+const file = process.env.RUNNER_TEMP + '/Qwen3.5-2B-Q4_K_M.gguf';
+const r = await fetch(funkia.MODEL.url, { redirect: 'follow' });
 await pipeline(Readable.fromWeb(r.body), fs.createWriteStream(file));
-const h = crypto.createHash('sha256');
-await pipeline(fs.createReadStream(file), h);
-console.log('GROESSE', fs.statSync(file).size, 'SHA256', h.digest('hex'), 'Download s', ((Date.now() - t0) / 1000).toFixed(1));
-
-const llama = await getLlama({ gpu: false });
-const model = await llama.loadModel({ modelPath: file });
-const ctx = await model.createContext({ contextSize: 4096 });
-for (const [mode, sys, q, think] of [
-  ['Profi', 'Du bist Funkia, die KI im Browser Volt. Antworte immer auf Deutsch, kurz und richtig.', 'Was ist die Hauptstadt von Österreich und wie viele Einwohner hat sie ungefähr?', 0],
-  ['Witzig', 'Du bist Funkia, die KI im Browser Volt. Antworte auf Deutsch, locker und mit einem Witz.', 'Erklär mir in zwei Sätzen, was RAM ist.', 0],
-  ['Übersetzer', 'Du bist Funkia. Übersetze den Text ins Deutsche. Gib nur die Übersetzung aus.', 'The quick brown fox jumps over the lazy dog because it was late for school.', 0],
-  ['Denker', 'Du bist Funkia. Denk gründlich nach und antworte auf Deutsch.', 'Ein Schläger und ein Ball kosten zusammen 1,10 €. Der Schläger kostet 1 € mehr als der Ball. Was kostet der Ball?', 1500]
-]) {
-  const seq = ctx.getSequence();
-  const s = new LlamaChatSession({ contextSequence: seq, systemPrompt: sys });
-  const a = Date.now();
-  let n = 0;
-  const out = await s.prompt(q, { maxTokens: 400, budgets: { thoughtTokens: think }, onTextChunk: () => { n++; } });
-  console.log(`--- ${mode} (${((Date.now() - a) / 1000).toFixed(1)} s, ${n} Stücke)\n${out}\nWRAPPER ${s.chatWrapper.wrapperName}`);
-  seq.dispose();
+process.env.ELEKTRON_FUNKIA_MODEL = file;
+process.env.ELEKTRON_TEST = '1';
+funkia.init({ dataDir: process.env.RUNNER_TEMP, onChange: (s) => { if (s.status !== 'ready') console.log('STATUS', s.status, s.error || ''); } });
+const t = Date.now();
+await funkia.ensureLoaded();
+console.log('GELADEN in', ((Date.now() - t) / 1000).toFixed(1), 's', funkia.status().gpu);
+const tests = [
+  ['a', 'profi', 'Was ist die Hauptstadt von Österreich?'],
+  ['a', 'profi', 'Und wie viele Einwohner hat sie ungefähr?'],
+  ['b', 'witzig', 'Erklär mir in zwei Sätzen, was RAM ist.'],
+  ['c', 'uebersetzer', 'The quick brown fox jumps over the lazy dog because it was late for school.'],
+  ['d', 'coder', 'Schreib eine JavaScript-Funktion, die prüft, ob eine Zahl eine Primzahl ist.'],
+  ['e', 'denker', 'Ein Schläger und ein Ball kosten zusammen 1,10 €. Der Schläger kostet 1 € mehr als der Ball. Was kostet der Ball?']
+];
+for (const [conv, mode, q] of tests) {
+  const a = Date.now(); let n = 0, th = 0;
+  const out = await funkia.ask(conv, mode, q, (c) => { if (c.thought) th++; else n++; });
+  console.log(`--- ${mode} (${((Date.now() - a) / 1000).toFixed(1)} s, ${n} Stücke, ${th} Denk-Stücke)\n${out.trim()}\n`);
 }
+// Abbrechen
+setTimeout(() => funkia.stop(), 800);
+const ab = await funkia.ask('f', 'kreativ', 'Schreib eine sehr lange Geschichte über einen Fuchs.', () => {});
+console.log('ABGEBROCHEN nach', ab.length, 'Zeichen');
+await funkia.unload();
+console.log('ENTLADEN', funkia.status().status);
