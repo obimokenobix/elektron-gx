@@ -25,8 +25,9 @@ const MODEL = {
   license: 'Apache-2.0 (Qwen-Team, Alibaba Cloud)'
 };
 
-const BASE = 'Du bist Funkia, die eingebaute KI im Browser Volt. Du läufst komplett offline auf dem PC des Nutzers. ' +
-  'Antworte in der Sprache des Nutzers (meistens Deutsch). Erfinde keine Fakten – wenn du etwas nicht sicher weißt, sag das.';
+const BASE = 'Du bist Funkia, die eingebaute KI im Browser Volt (von Elektron). ' +
+  'Antworte in der Sprache des Nutzers (meistens Deutsch) und komm direkt zur Sache – stell dich nicht vor. ' +
+  'Erfinde keine Fakten – wenn du dir bei Zahlen oder Fakten nicht sicher bist, sag das.';
 const MODES = {
   profi: { name: 'Profi', prompt: 'Antworte sachlich, präzise und gut strukturiert, wie ein Experte.' },
   witzig: { name: 'Witzig', prompt: 'Antworte locker, frech und mit Humor, aber trotzdem richtig.' },
@@ -34,7 +35,7 @@ const MODES = {
   uebersetzer: { name: 'Übersetzer', prompt: 'Du bist Übersetzer. Übersetze den Text des Nutzers ins Deutsche (ist er schon Deutsch, ins Englische). Gib nur die Übersetzung aus, ohne Erklärung.' },
   coder: { name: 'Coder', prompt: 'Du bist ein erfahrener Programmierer. Gib funktionierenden Code in Markdown-Codeblöcken und erkläre kurz.' },
   lehrer: { name: 'Lehrer', prompt: 'Erkläre wie ein geduldiger Lehrer: einfach, Schritt für Schritt, mit Beispielen.' },
-  denker: { name: 'Denker', prompt: 'Denk gründlich nach, bevor du antwortest, und prüfe deine Antwort.', think: 2048 }
+  denker: { name: 'Denker', prompt: 'Denk gründlich nach, bevor du antwortest, und prüfe deine Antwort.', think: 1024 }
 };
 
 let dir = '';
@@ -156,19 +157,27 @@ async function ask(convId, mode, text, onChunk) {
   const ctrl = new AbortController();
   running = ctrl;
   touch();
+  const think = MODES[m].think || 0;
+  let collected = '';
   try {
     const answer = await s.session.prompt(text, {
       signal: ctrl.signal,
       stopOnAbortSignal: true,
-      maxTokens: 2048,
+      maxTokens: 2048 + think,
       temperature: m === 'kreativ' || m === 'witzig' ? 0.9 : m === 'uebersetzer' || m === 'coder' ? 0.2 : 0.6,
-      budgets: { thoughtTokens: MODES[m].think || 0 },
+      budgets: { thoughtTokens: think },
       onResponseChunk: (c) => {
         if (!c || !c.text) return;
-        onChunk({ text: c.text, thought: c.type === 'segment' && c.segmentType === 'thought' });
+        const thought = c.type === 'segment' && c.segmentType === 'thought';
+        if (thought && !think) return; // leere Denk-Blöcke der anderen Modi nicht anzeigen
+        if (!thought) collected += c.text;
+        onChunk({ text: c.text, thought });
       }
     });
     return answer;
+  } catch (e) {
+    if (ctrl.signal.aborted) return collected; // gestoppt: bisherige Antwort behalten
+    throw e;
   } finally { if (running === ctrl) running = null; touch(); }
 }
 function stop() { if (running) running.abort(); }

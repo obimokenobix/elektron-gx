@@ -3765,7 +3765,12 @@ async function funkiaTest() {
     res.page = await wc.executeJavaScript(`document.getElementById('chat').hidden ? 'setup' : 'chat'`);
     res.ok = /wien|vienna/i.test(res.answer) && res.page === 'chat';
     try { fs.writeFileSync(path.join(process.env.ELEKTRON_SHOTDIR || app.getPath('temp'), 'funkia.png'), (await wc.capturePage()).toPNG()); } catch {}
-  } catch (e) { res.error = String(e && e.stack || e); }
+  } catch (e) {
+    res.error = String(e && e.stack || e);
+    openInternal('funkia');
+    await new Promise(r => setTimeout(r, 2000));
+    try { fs.writeFileSync(path.join(process.env.ELEKTRON_SHOTDIR || app.getPath('temp'), 'funkia-setup.png'), (await activeTab().view.webContents.capturePage()).toPNG()); } catch {}
+  }
   console.log('FUNKIA-TEST', JSON.stringify(res));
   if (out) fs.writeFileSync(out, JSON.stringify(res));
   setTimeout(() => app.exit(0), 300);
