@@ -460,3 +460,6 @@ body.style-normal .pill-btn.on, body.style-normal #omnibox:focus-within { box-sh
 #vpn.error { color: #ff6b70; border-color: #ff6b70; }
 #vpn-label { font-variant-numeric: tabular-nums; }
 @keyframes vpn-pulse { 50% { border-color: transparent; } }
+#pw-btn { position: relative; }
+#pw-btn .dot { display: none; position: absolute; top: 6px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+#pw-btn.has .dot { display: block; }

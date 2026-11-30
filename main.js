@@ -381,6 +381,7 @@ function snapshot() {
       url: displayURL(a.url),
       isStart: a.url.startsWith('elektron://start') && !/^elektron:\/\/start\/(error|blocked|insecure|reader|search|design)\.html/.test(a.url),
       warning: /^elektron:\/\/start\/blocked\.html/.test(a.url) ? 'danger' : /^elektron:\/\/start\/insecure\.html/.test(a.url) || /^http:/i.test(a.url) ? 'insecure' : null,
+      pwCount: passwordsReady && settings.passwordManager ? (() => { const o = passwords.originOf(a.url); return o ? passwords.forOrigin(o).length : 0; })() : 0,
       canGoBack: wc ? wc.navigationHistory.canGoBack() : false,
       canGoForward: wc ? wc.navigationHistory.canGoForward() : false,
       loading: a.loading,

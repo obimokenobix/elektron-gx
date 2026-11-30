@@ -163,6 +163,7 @@ $('#zoom').addEventListener('click', () => gx.cmd('zoomReset'));
 $('#menu').addEventListener('click', () => gx.cmd('menu'));
 $('#gaming').addEventListener('click', () => gx.cmd('gamingMode'));
 $('#vpn').addEventListener('click', () => gx.cmd('vpnMenu'));
+$('#pw-btn').addEventListener('click', () => gx.cmd('openInternal', 'passwords'));
 $('#pip').addEventListener('click', () => gx.cmd('pip'));
 $('#float').addEventListener('click', () => gx.cmd('float'));
 $('#split').addEventListener('click', () => gx.cmd('split'));
@@ -279,6 +280,9 @@ function renderToolbar() {
   sh.title = 'Schutz für diese Seite (klicken)';
   const g = $('#gaming');
   g.classList.toggle('on', state.gamingMode);
+  const pb = $('#pw-btn');
+  pb.classList.toggle('has', (n.pwCount || 0) > 0);
+  pb.title = n.pwCount ? `Passwörter – ${n.pwCount} für diese Seite gespeichert` : 'Passwörter';
   const v = state.vpn || {}, vb = $('#vpn');
   vb.classList.toggle('on', v.status === 'on');
   vb.classList.toggle('connecting', v.status === 'connecting');
