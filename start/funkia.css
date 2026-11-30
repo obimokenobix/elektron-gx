@@ -53,3 +53,4 @@ body { overflow: hidden; }
 .fk-send.stop svg { fill: currentColor; stroke: none; }
 .fk-send:disabled { opacity: .4; cursor: default; }
 .fk-note { display: block; text-align: center; margin-top: 6px; color: var(--text-3); font-size: 11px; }
+.fk-size { margin-top: -6px !important; }

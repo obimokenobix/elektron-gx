@@ -32,13 +32,14 @@ const MODES = {
   profi: { name: 'Profi', prompt: 'Antworte sachlich, präzise und gut strukturiert, wie ein Experte.' },
   witzig: { name: 'Witzig', prompt: 'Antworte locker, frech und mit Humor, aber trotzdem richtig.' },
   kreativ: { name: 'Kreativ', prompt: 'Sei kreativ und fantasievoll: Ideen, Geschichten, Namen, Texte.' },
-  uebersetzer: { name: 'Übersetzer', prompt: 'Du bist Übersetzer. Übersetze den Text des Nutzers ins Deutsche (ist er schon Deutsch, ins Englische). Gib nur die Übersetzung aus, ohne Erklärung.' },
+  uebersetzer: { name: 'Übersetzer', prompt: 'Du bist Übersetzer. Übersetze den Text des Nutzers. Gib nur die Übersetzung aus, ohne Erklärung.' },
   coder: { name: 'Coder', prompt: 'Du bist ein erfahrener Programmierer. Gib funktionierenden Code in Markdown-Codeblöcken und erkläre kurz.' },
   lehrer: { name: 'Lehrer', prompt: 'Erkläre wie ein geduldiger Lehrer: einfach, Schritt für Schritt, mit Beispielen.' },
   denker: { name: 'Denker', prompt: 'Denk gründlich nach, bevor du antwortest, und prüfe deine Antwort.', think: 1024 }
 };
 
 let dir = '';
+let langName = () => 'Deutsch';
 let onChange = () => {};
 let state = { status: 'missing', percent: 0, error: '', gpu: '' };
 let llama = null, model = null, context = null;
@@ -51,6 +52,7 @@ let running = null; // AbortController der laufenden Antwort
 function init(opts) {
   dir = path.join(opts.dataDir, 'funkia');
   onChange = opts.onChange || onChange;
+  if (opts.langName) langName = opts.langName;
   state.status = fs.existsSync(modelPath()) ? 'installed' : 'missing';
 }
 function modelPath() { return process.env.ELEKTRON_FUNKIA_MODEL || path.join(dir, MODEL.file); }
@@ -151,7 +153,11 @@ async function ask(convId, mode, text, onChunk) {
     if (sessions.size >= 3) { const [k, old] = sessions.entries().next().value; try { old.sequence.dispose(); } catch {} sessions.delete(k); }
     const { LlamaChatSession } = await import('node-llama-cpp');
     const sequence = context.getSequence();
-    s = { sequence, mode: m, session: new LlamaChatSession({ contextSequence: sequence, systemPrompt: BASE + ' ' + MODES[m].prompt }) };
+    const lang = langName();
+    const langRule = m === 'uebersetzer'
+      ? `Zielsprache ist ${lang}; ist der Text schon auf ${lang}, übersetze ins Englische.`
+      : `Antworte auf ${lang}, außer der Nutzer schreibt eindeutig in einer anderen Sprache.`;
+    s = { sequence, mode: m, session: new LlamaChatSession({ contextSequence: sequence, systemPrompt: BASE + ' ' + MODES[m].prompt + ' ' + langRule }) };
     sessions.set(convId, s);
   }
   const ctrl = new AbortController();

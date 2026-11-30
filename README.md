@@ -45,6 +45,14 @@
 - **Willkommensseite beim ersten Start** mit empfohlenen Erweiterungen (Malwarebytes Browser Guard, Bitwarden, optional Avast) zum Ankreuzen
 - **Automatische Updates** über GitHub Releases; als Standardbrowser auswählbar
 
+**Neu in 4.7 – Funkia KI (offline)**
+
+- **Funkia** (`funkia.js`, Seite `elektron://start/funkia.html`): die eingebaute KI – läuft komplett auf dem PC über llama.cpp (`node-llama-cpp`, Grafikkarte über Vulkan, sonst Prozessor). Kein Konto, kein API-Schlüssel, keine Daten verlassen den PC
+- Ein Modell für alle Modi: **Profi, Witzig, Kreativ, Übersetzer, Coder, Lehrer, Denker** (Denker zeigt seinen Gedankengang). Modell: Qwen3.5-2B (Q4_K_M, Apache-2.0), wird beim ersten Öffnen einmalig geladen (1,3 GB, Fortsetzen möglich, feste SHA-256-Prüfsumme) – nicht im Setup, damit Updates klein bleiben
+- Öffnen: Funkia-Symbol in der Seitenleiste, Menü → „Funkia KI“ oder markierten Text per Rechtsklick „Mit Funkia übersetzen / erklären (offline)“
+- Antworten werden Wort für Wort angezeigt, Stopp jederzeit, „Neues Gespräch“, Kopieren. Nach 10 Minuten ohne Frage gibt Funkia den Arbeitsspeicher frei; der Spiel-Schutz entlädt das Modell sofort, wenn ein Spiel startet
+- Schlüssel-Symbol in der Leiste öffnet die Passwörter (Punkt = für diese Seite gespeichert)
+
 **Neu in 4.6 – Kostenloses VPN und Passwort-Manager**
 
 - **VPN (kostenlos, über Tor):** Knopf „VPN“ oben in der Leiste – Standort wählen (Österreich, Deutschland, Schweiz, USA, Japan … oder „Schnellster Standort“) und einschalten. Volt startet das mitgelieferte `tor.exe` (offizielles Tor Expert Bundle, beim Bauen mit der Signatur der Tor-Browser-Entwickler geprüft – `scripts/fetch-tor.js`) und leitet alle Tabs, auch private, über einen lokalen SOCKS5-Proxy. Kein Konto, kein eigener Server, keine Kosten. WebRTC läuft dann nur noch über den Proxy, damit Video-Chats die echte IP nicht verraten. Tor ist langsamer als ein normales VPN, manche Seiten blockieren Tor

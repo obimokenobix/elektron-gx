@@ -3456,7 +3456,7 @@ app.whenReady().then(async () => {
   setupUpdater();
   setInterval(tick, 1000);
   initVpn();
-  funkia.init({ dataDir: app.getPath('userData'), onChange: (st) => { for (const w of internalPages('elektron://start/funkia')) w.send('internal:funkia-status', st); } });
+  funkia.init({ dataDir: app.getPath('userData'), langName: () => { try { return new Intl.DisplayNames(['de'], { type: 'language' }).of(i18n.current().code) || 'Deutsch'; } catch { return 'Deutsch'; } }, onChange: (st) => { for (const w of internalPages('elektron://start/funkia')) w.send('internal:funkia-status', st); } });
   initEnergy();
   scheduleGameScan(4000);
   if (process.env.ELEKTRON_TEST) {
