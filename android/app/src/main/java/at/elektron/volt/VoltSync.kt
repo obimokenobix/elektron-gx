@@ -1,6 +1,5 @@
 package at.elektron.volt
 
-import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.SecureRandom
@@ -28,8 +27,8 @@ object VoltSync {
         return SecretKeySpec(raw, "AES")
     }
 
-    private fun b64(s: String) = Base64.decode(s, Base64.DEFAULT)
-    private fun b64(b: ByteArray) = Base64.encodeToString(b, Base64.NO_WRAP)
+    private fun b64(s: String): ByteArray = java.util.Base64.getMimeDecoder().decode(s)
+    private fun b64(b: ByteArray): String = java.util.Base64.getEncoder().encodeToString(b)
 
     fun decrypt(text: String, password: String): JSONObject {
         val f = JSONObject(text)
