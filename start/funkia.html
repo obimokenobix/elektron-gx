@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'">
+  <title>Funkia</title>
+  <link rel="stylesheet" href="internal.css">
+  <link rel="stylesheet" href="funkia.css">
+</head>
+<body>
+  <div class="fk">
+    <header class="fk-head">
+      <span class="fk-logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/></svg></span>
+      <h1>Funkia</h1>
+      <span class="fk-badge">offline</span>
+      <div class="spacer"></div>
+      <button class="icon-btn" id="new" type="button" title="Neues Gespräch"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+    </header>
+
+    <div class="fk-modes" id="modes"></div>
+
+    <!-- Einrichtung -->
+    <section class="fk-setup" id="setup" hidden>
+      <h2>Funkia einrichten</h2>
+      <p>Funkia läuft komplett auf deinem PC – ohne Konto, ohne Internet, ohne dass deine Fragen irgendwohin geschickt werden. Dafür wird einmalig das KI-Modell geladen.</p>
+      <p class="fk-size"><b>1,3 GB</b></p>
+      <div class="fk-progress" id="progress" hidden><div class="bar"><i id="bar"></i></div><span id="ptext"></span></div>
+      <p class="fk-err" id="serr" hidden></p>
+      <div class="fk-setup-acts">
+        <button class="btn primary" id="install" type="button">Jetzt einrichten</button>
+        <button class="btn" id="cancel" type="button" hidden>Abbrechen</button>
+      </div>
+      <small class="fk-legal" id="legal"></small>
+    </section>
+
+    <!-- Gespräch -->
+    <main class="fk-chat" id="chat" hidden>
+      <div class="fk-msgs" id="msgs">
+        <div class="fk-hello" id="hello">
+          <b>Hallo, ich bin Funkia.</b>
+          <span>Frag mich etwas – ich laufe direkt auf deinem PC. Wähle oben, wie ich antworten soll.</span>
+          <div class="fk-ideas" id="ideas"></div>
+        </div>
+      </div>
+      <p class="fk-status" id="status" data-no-i18n></p>
+      <form class="fk-input" id="form" autocomplete="off">
+        <textarea id="q" rows="1" placeholder="Frag Funkia …" spellcheck="true"></textarea>
+        <button class="fk-send" id="send" type="submit" title="Senden (Enter)"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+        <button class="fk-send stop" id="stop" type="button" title="Stopp" hidden><svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg></button>
+      </form>
+      <small class="fk-note">Funkia ist ein kleines KI-Modell und kann sich irren – wichtige Dinge bitte nachprüfen.</small>
+    </main>
+  </div>
+  <script src="internal.js"></script>
+  <script src="funkia.js"></script>
+</body>
+</html>

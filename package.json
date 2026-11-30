@@ -1,7 +1,7 @@
 {
   "name": "elektron-gx",
   "productName": "Volt",
-  "version": "4.6.0",
+  "version": "4.7.1",
   "description": "Volt – der schnelle, sichere Gaming-Browser von Elektron",
   "main": "main.js",
   "author": "Elektron",
@@ -15,7 +15,8 @@
     "@mozilla/readability": "^0.6.0",
     "electron-chrome-extensions": "^4.10.0",
     "electron-chrome-web-store": "^0.13.0",
-    "electron-updater": "^6.8.11"
+    "electron-updater": "^6.8.11",
+    "node-llama-cpp": "3.22.4"
   },
   "devDependencies": {
     "electron": "45.5.0",
@@ -40,6 +41,8 @@
       "avolos.js",
       "passwords.js",
       "vpn.js",
+      "funkia.js",
+      "sync.js",
       "extras.js",
       "privacy.js",
       "favicons.js",
@@ -56,7 +59,10 @@
       "ui/**",
       "start/**",
       "assets/**",
-      "package.json"
+      "package.json",
+      "!node_modules/@node-llama-cpp/*cuda*/**",
+      "!node_modules/@node-llama-cpp/*cuda*",
+      "!node_modules/node-llama-cpp/llama/llama.cpp/**"
     ],
     "asar": true,
     "electronFuses": {
@@ -124,6 +130,11 @@
           "**/*"
         ]
       }
+    ],
+    "asarUnpack": [
+      "node_modules/node-llama-cpp/bins/**",
+      "node_modules/node-llama-cpp/llama/**",
+      "node_modules/@node-llama-cpp/**"
     ]
   },
   "repository": {

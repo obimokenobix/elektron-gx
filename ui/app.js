@@ -163,6 +163,7 @@ $('#zoom').addEventListener('click', () => gx.cmd('zoomReset'));
 $('#menu').addEventListener('click', () => gx.cmd('menu'));
 $('#gaming').addEventListener('click', () => gx.cmd('gamingMode'));
 $('#vpn').addEventListener('click', () => gx.cmd('vpnMenu'));
+$('#pw-btn').addEventListener('click', () => gx.cmd('openInternal', 'passwords'));
 $('#pip').addEventListener('click', () => gx.cmd('pip'));
 $('#float').addEventListener('click', () => gx.cmd('float'));
 $('#split').addEventListener('click', () => gx.cmd('split'));
@@ -279,6 +280,9 @@ function renderToolbar() {
   sh.title = 'Schutz für diese Seite (klicken)';
   const g = $('#gaming');
   g.classList.toggle('on', state.gamingMode);
+  const pb = $('#pw-btn');
+  pb.classList.toggle('has', (n.pwCount || 0) > 0);
+  pb.title = n.pwCount ? `Passwörter – ${n.pwCount} für diese Seite gespeichert` : 'Passwörter';
   const v = state.vpn || {}, vb = $('#vpn');
   vb.classList.toggle('on', v.status === 'on');
   vb.classList.toggle('connecting', v.status === 'connecting');
@@ -529,6 +533,10 @@ function renderLanguage() {
 $('#lang-btn').addEventListener('click', () => gx.cmd('openLanguages'));
 $('#design-btn').addEventListener('click', () => gx.cmd('openInternal', 'design'));
 $('#open-passwords').addEventListener('click', () => gx.cmd('openInternal', 'passwords'));
+$('#sync-connect').addEventListener('click', () => { const p = $('#sync-pass'); gx.cmd('syncConnect', p.value); p.value = ''; });
+$('#sync-now').addEventListener('click', () => gx.cmd('syncNow'));
+$('#sync-tabs').addEventListener('click', () => gx.cmd('syncTabs'));
+$('#sync-off').addEventListener('click', () => gx.cmd('syncOff'));
 $('#shield-games-save').addEventListener('click', () => gx.cmd('setSetting', 'shieldGames', $('#shield-games').value));
 $('#shield-games').addEventListener('keydown', (e) => { if (e.key === 'Enter') gx.cmd('setSetting', 'shieldGames', $('#shield-games').value); });
 $('#index-url-save').addEventListener('click', () => gx.cmd('setSetting', 'indexUrl', $('#index-url').value.trim()));
@@ -677,6 +685,12 @@ function renderAvolos() {
   const ei = $('#energy-info');
   ei.textContent = a.energy ? (a.battery ? 'Gerade aktiv (Akkubetrieb)' : 'Gerade aktiv') : (s.energyMode === 'auto' ? (a.battery ? '' : 'Gerade aus (Netzbetrieb)') : '');
   ei.classList.toggle('on', !!a.energy);
+  const sy = state.sync || {};
+  $('#sync-setup').hidden = !!sy.on;
+  $('#sync-acts').hidden = !sy.on;
+  const si = $('#sync-info');
+  si.textContent = !sy.on ? '' : sy.status === 'error' ? `Fehler: ${sy.error}` : sy.at ? `Abgeglichen ${new Date(sy.at).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' })} · ${sy.devices} Geräte · ${sy.folder}` : 'Verbinde …';
+  si.classList.toggle('on', sy.on && sy.status === 'ok');
   $('#ref-info').textContent = a.referrers ? `${a.referrers.toLocaleString(lang)} Adressen gekürzt` : '';
 }
 

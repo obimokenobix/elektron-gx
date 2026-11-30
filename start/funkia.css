@@ -1,0 +1,56 @@
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { overflow: hidden; }
+.fk { height: 100%; display: flex; flex-direction: column; max-width: 880px; margin: 0 auto; padding: 14px 16px 10px; box-sizing: border-box; }
+.fk-head { display: flex; align-items: center; gap: 10px; }
+.fk-head h1 { margin: 0; font-size: 20px; }
+.fk-logo { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: linear-gradient(135deg, var(--accent), #ffb340); color: #fff; }
+.fk-logo svg { width: 18px; height: 18px; fill: currentColor; }
+.fk-badge { font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 2px 8px; border-radius: 20px; background: color-mix(in srgb, #3ddc84 18%, transparent); color: #3ddc84; }
+.fk-modes { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0 8px; }
+.fk-modes button { height: 28px; padding: 0 12px; border-radius: 20px; border: 1px solid var(--line); background: var(--card); color: var(--text-2); font: inherit; font-size: 12.5px; cursor: pointer; }
+.fk-modes button:hover { color: var(--text); }
+.fk-modes button.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+
+.fk-setup { margin: 10px 0; padding: 22px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; }
+.fk-setup h2 { margin: 0 0 8px; font-size: 17px; }
+.fk-setup p { color: var(--text-2); line-height: 1.55; margin: 0 0 14px; }
+.fk-setup-acts { display: flex; gap: 8px; }
+.fk-progress { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.fk-progress .bar { flex: 1; height: 8px; border-radius: 8px; background: #262631; overflow: hidden; }
+.fk-progress .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+.fk-progress span { font-size: 12.5px; color: var(--text-2); font-variant-numeric: tabular-nums; min-width: 150px; text-align: right; }
+.fk-err { color: #ff6b70 !important; }
+.fk-legal { display: block; margin-top: 14px; color: var(--text-3); font-size: 11.5px; }
+
+.fk-chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.fk-msgs { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 2px 10px; display: flex; flex-direction: column; gap: 12px; }
+.fk-hello { margin: auto 0; text-align: center; color: var(--text-2); display: flex; flex-direction: column; gap: 6px; align-items: center; padding: 20px 0; }
+.fk-hello b { color: var(--text); font-size: 18px; }
+.fk-ideas { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 10px; }
+.fk-ideas button { padding: 8px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--text-2); font: inherit; font-size: 12.5px; cursor: pointer; text-align: left; max-width: 260px; }
+.fk-ideas button:hover { color: var(--text); border-color: var(--text-3); }
+.msg { max-width: 92%; padding: 10px 14px; border-radius: 14px; line-height: 1.55; white-space: pre-wrap; word-wrap: break-word; font-size: 14px; }
+.msg.me { align-self: flex-end; background: color-mix(in srgb, var(--accent) 22%, var(--card)); border-bottom-right-radius: 4px; }
+.msg.ai { align-self: flex-start; background: var(--card); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+.msg.ai.err { color: #ff6b70; }
+.msg pre { white-space: pre; overflow-x: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; margin: 8px 0; font-size: 12.5px; }
+.msg code { font-family: ui-monospace, Consolas, monospace; font-size: .92em; }
+.msg :not(pre) > code { background: var(--bg); padding: 1px 5px; border-radius: 5px; }
+.msg details.think { margin-bottom: 8px; color: var(--text-3); font-size: 12.5px; }
+.msg details.think summary { cursor: pointer; }
+.msg .acts { display: flex; gap: 4px; margin-top: 6px; }
+.msg .acts button { font: inherit; font-size: 11.5px; color: var(--text-3); background: none; border: 0; cursor: pointer; padding: 2px 4px; }
+.msg .acts button:hover { color: var(--text); }
+.cursor::after { content: '▍'; animation: blink 1s steps(1) infinite; color: var(--accent); }
+@keyframes blink { 50% { opacity: 0; } }
+.fk-status { margin: 0 0 6px; font-size: 12px; color: var(--text-3); min-height: 16px; }
+.fk-input { display: flex; gap: 8px; align-items: flex-end; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 8px 8px 8px 14px; }
+.fk-input:focus-within { border-color: var(--accent); }
+.fk-input textarea { flex: 1; resize: none; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: 14px; line-height: 1.5; max-height: 180px; padding: 5px 0; }
+.fk-send { width: 34px; height: 34px; border-radius: 11px; border: 0; background: var(--accent); color: #fff; display: grid; place-items: center; cursor: pointer; flex: none; }
+.fk-send svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.fk-send.stop svg { fill: currentColor; stroke: none; }
+.fk-send:disabled { opacity: .4; cursor: default; }
+.fk-note { display: block; text-align: center; margin-top: 6px; color: var(--text-3); font-size: 11px; }
+.fk-size { margin-top: -6px !important; }

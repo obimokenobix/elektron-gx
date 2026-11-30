@@ -460,3 +460,13 @@ body.style-normal .pill-btn.on, body.style-normal #omnibox:focus-within { box-sh
 #vpn.error { color: #ff6b70; border-color: #ff6b70; }
 #vpn-label { font-variant-numeric: tabular-nums; }
 @keyframes vpn-pulse { 50% { border-color: transparent; } }
+#pw-btn { position: relative; }
+#pw-btn .dot { display: none; position: absolute; top: 6px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+#pw-btn.has .dot { display: block; }
+.rail-btn.funkia svg { fill: currentColor; stroke: none; }
+.rail-btn.funkia { color: #ffb340; }
+.rail-btn.funkia.active, .rail-btn.funkia:hover { color: #fff; }
+.sync-setup, .sync-acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.sync-setup input { flex: 1; min-width: 180px; height: 34px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; outline: 0; }
+.sync-setup input:focus { border-color: var(--accent); }
+.sync-acts[hidden], .sync-setup[hidden] { display: none; }

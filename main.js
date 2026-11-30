@@ -19,6 +19,8 @@ const crypto = require('crypto');
 const avolos = require('./avolos');
 const passwords = require('./passwords');
 const vpn = require('./vpn');
+const funkia = require('./funkia');
+const voltSync = require('./sync');
 // Der Browser hieß früher „Elektron GX“ und „Elektron“ (jetzt Volt) – Lesezeichen, Verlauf und Einstellungen bleiben im bisherigen Ordner
 try { app.setPath('userData', path.join(app.getPath('appData'), 'Elektron GX')); } catch {}
 const { createStore } = require('./store');
@@ -58,7 +60,8 @@ const WEB_PANELS = {
   discord: 'https://discord.com/app',
   twitch: 'https://www.twitch.tv/',
   youtube: 'https://www.youtube.com/',
-  whatsapp: 'https://web.whatsapp.com/'
+  whatsapp: 'https://web.whatsapp.com/',
+  funkia: 'elektron://start/funkia.html'
 };
 
 // ------------------------------------------------------------------ Einstellungen
@@ -111,6 +114,9 @@ const DEFAULTS = {
   gameShield: true,        // Spiel-Schutz: läuft ein PC-Spiel, schützt Volt dessen Ping und Leistung
   gameShieldNet: true,     // Spiel-Schutz: Bandbreite der Tabs drosseln und Downloads pausieren
   shieldGames: [],         // eigene Spiele für den Spiel-Schutz (Programmnamen, z. B. meinspiel.exe)
+  syncOn: false,           // Volt Sync: verschlüsselte Datei in einem Cloud-Ordner (OneDrive, Google Drive …)
+  syncFolder: '',
+  syncDevice: '',          // zufällige Geräte-Kennung für die Tabs anderer Geräte
   vpnOn: false,            // VPN (Tor) beim Start wieder einschalten, wenn es zuletzt an war
   vpnLocation: 'auto',     // VPN-Standort: auto oder Ländercode (at, de, us …)
   passwordManager: true,   // Passwort-Manager: Passwörter speichern und ausfüllen (verschlüsselt auf diesem PC)
@@ -381,6 +387,7 @@ function snapshot() {
       url: displayURL(a.url),
       isStart: a.url.startsWith('elektron://start') && !/^elektron:\/\/start\/(error|blocked|insecure|reader|search|design)\.html/.test(a.url),
       warning: /^elektron:\/\/start\/blocked\.html/.test(a.url) ? 'danger' : /^elektron:\/\/start\/insecure\.html/.test(a.url) || /^http:/i.test(a.url) ? 'insecure' : null,
+      pwCount: passwordsReady && settings.passwordManager ? (() => { const o = passwords.originOf(a.url); return o ? passwords.forOrigin(o).length : 0; })() : 0,
       canGoBack: wc ? wc.navigationHistory.canGoBack() : false,
       canGoForward: wc ? wc.navigationHistory.canGoForward() : false,
       loading: a.loading,
@@ -424,6 +431,7 @@ function snapshot() {
     },
     passwords: { count: passwordsReady ? passwords.count() : 0, available: passwordsReady && passwords.available() },
     vpn: vpn.status(),
+    sync: { on: settings.syncOn, folder: settings.syncFolder, ...syncState },
     avolos: { energy: energyOn, battery: onBattery, game: shield ? shield.name : null, memFreed: avolosMemFreed, referrers: referrersTrimmed },
     needsRestart: settings.gpuProfile !== bootSettings.gpuProfile || settings.unlockFps !== bootSettings.unlockFps || settings.maxSecurity !== bootSettings.maxSecurity,
     versions: { app: app.getVersion(), chrome: process.versions.chrome, electron: process.versions.electron, engine: avolos.NAME + ' ' + avolos.VERSION }
@@ -530,6 +538,90 @@ function vpnSetLocation(code) {
   if (settings.vpnOn) vpn.start(settings.vpnLocation);
   else vpnToggle(true);
 }
+// ------------------------------------------------------------------ Volt Sync
+let syncState = { status: 'off', at: 0, error: '', devices: 0 };
+let syncTabs = {};
+let syncTimer = null;
+const SYNC_KEY_FILE = () => path.join(app.getPath('userData'), 'sync-schluessel.dat');
+function syncPassword() {
+  try { return safeStorage.decryptString(fs.readFileSync(SYNC_KEY_FILE())); } catch { return null; }
+}
+function syncDeviceKey() {
+  if (!settings.syncDevice) { settings.syncDevice = crypto.randomBytes(3).toString('hex'); saveSettings(); }
+  return `${voltSync.deviceName()} (${settings.syncDevice})`;
+}
+function localSyncPayload() {
+  const list = tabs.filter(t => !t.private && t.view && alive(t.view.webContents))
+    .map(t => ({ url: t.view.webContents.getURL(), title: t.view.webContents.getTitle() }))
+    .filter(t => /^https?:/i.test(t.url)).slice(0, 100);
+  return {
+    bookmarks: store.bookmarks().filter(b => /^https?:/i.test(b.url)).map(b => ({ url: b.url, title: b.title, added: b.created || 0 })),
+    removedBookmarks: store.removedBookmarks(),
+    passwords: passwordsReady && passwords.available() ? passwords.exportForSync() : [],
+    tabs: { [syncDeviceKey()]: { at: Date.now(), name: voltSync.deviceName(), app: 'Volt für Windows', list } }
+  };
+}
+function runSync(quiet = true) {
+  if (!settings.syncOn || !settings.syncFolder) return false;
+  const pw = syncPassword();
+  if (!pw) { syncState = { ...syncState, status: 'error', error: 'Sync-Passwort fehlt – bitte neu verbinden' }; pushState(); return false; }
+  try {
+    if (!fs.existsSync(settings.syncFolder)) throw new Error('Sync-Ordner nicht gefunden');
+    let remote = null;
+    try { remote = voltSync.read(settings.syncFolder, pw); }
+    catch (e) { if (/Passwort/.test(e.message)) throw e; remote = null; }
+    const merged = voltSync.merge(remote, localSyncPayload());
+    voltSync.write(settings.syncFolder, pw, merged);
+    const nb = store.applySyncedBookmarks(merged.bookmarks, merged.removedBookmarks);
+    if (nb) bookmarksChanged();
+    if (passwordsReady) passwords.applySync(merged.passwords);
+    const me = syncDeviceKey();
+    syncTabs = Object.fromEntries(Object.entries(merged.tabs).filter(([k]) => k !== me));
+    syncState = { status: 'ok', at: Date.now(), error: '', devices: Object.keys(merged.tabs).length };
+    if (!quiet) toast('Volt Sync: alles abgeglichen');
+  } catch (e) {
+    syncState = { ...syncState, status: 'error', error: String(e.message || e).slice(0, 160) };
+    if (!quiet) toast('Volt Sync: ' + syncState.error);
+  }
+  pushState();
+  return syncState.status === 'ok';
+}
+async function syncConnect(password) {
+  password = String(password || '');
+  if (password.length < 8) { toast('Das Sync-Passwort braucht mindestens 8 Zeichen'); return; }
+  if (!safeStorage.isEncryptionAvailable()) { toast('Die Windows-Verschlüsselung ist nicht verfügbar'); return; }
+  const r = await dialog.showOpenDialog(win, { title: 'Ordner für Volt Sync wählen (z. B. OneDrive oder Google Drive)', properties: ['openDirectory', 'createDirectory'] });
+  if (r.canceled || !r.filePaths[0]) return;
+  const folder = r.filePaths[0];
+  try { voltSync.read(folder, password); }
+  catch (e) { toast(/Passwort/.test(e.message) ? 'In diesem Ordner liegt schon eine Sync-Datei mit einem anderen Passwort' : 'Die Sync-Datei in diesem Ordner ist nicht lesbar'); return; }
+  fs.writeFileSync(SYNC_KEY_FILE(), safeStorage.encryptString(password));
+  settings.syncFolder = folder; settings.syncOn = true; saveSettings();
+  if (runSync(true)) toast('Volt Sync verbunden – mach das auf deinen anderen Geräten mit demselben Ordner und Passwort');
+  startSyncTimer();
+}
+function syncDisconnect() {
+  settings.syncOn = false; saveSettings();
+  try { fs.rmSync(SYNC_KEY_FILE(), { force: true }); } catch {}
+  syncState = { status: 'off', at: 0, error: '', devices: 0 }; syncTabs = {};
+  clearInterval(syncTimer);
+  toast('Volt Sync getrennt – die Datei im Cloud-Ordner bleibt erhalten');
+  pushState();
+}
+function startSyncTimer() {
+  clearInterval(syncTimer);
+  if (settings.syncOn) syncTimer = setInterval(() => runSync(true), 5 * 60000);
+}
+function showSyncTabsMenu() {
+  const devs = Object.entries(syncTabs);
+  const items = devs.length ? devs.flatMap(([k, d]) => [
+    { label: `${d.name || k} · ${new Date(d.at).toLocaleString(i18n.current().code)}`, enabled: false },
+    ...(d.list || []).slice(0, 25).map(t => ({ label: '   ' + String(t.title || t.url).slice(0, 70), click: () => createTab(t.url) })),
+    { type: 'separator' }
+  ]) : [{ label: T('Noch keine anderen Geräte – richte Volt Sync dort mit demselben Ordner und Passwort ein.'), enabled: false }];
+  Menu.buildFromTemplate(items).popup({ window: win });
+}
+
 function showVpnMenu() {
   const st = vpn.status();
   const on = st.status === 'on' || st.status === 'connecting';
@@ -1250,6 +1342,8 @@ function showContextMenu(wc, p, tab) {
       { label: `Mit ${engine().name} suchen: „${short}“`, click: () => createTab(searchUrl(s)) },
       { label: `Mit ${aiName} erklären`, click: () => openAI(T('Erkläre mir das bitte einfach und auf Deutsch:') + '\n\n' + s.slice(0, 3000)) },
       { label: 'Übersetzen', click: () => translateText(s) },
+      { label: 'Mit Funkia übersetzen (offline)', click: () => funkiaTab('uebersetzer', s) },
+      { label: 'Mit Funkia erklären (offline)', click: () => funkiaTab('lehrer', T('Erkläre mir das bitte einfach:') + '\n\n' + s.slice(0, 3000)) },
       { type: 'separator' }
     );
   }
@@ -1447,6 +1541,7 @@ async function scanGames() {
 }
 function startShield(game) {
   shield = { exe: game.exe, name: game.name, ownGaming: !gamingMode, paused: [], misses: 0 };
+  funkia.unload(); // KI-Modell aus dem Speicher – der RAM gehört jetzt dem Spiel
   if (shield.ownGaming) setGamingMode(true, true);
   if (settings.gameShieldNet) { allWebContents().forEach(applyNetLimit); pauseDownloadsForShield(); }
   toast(settings.gameShieldNet
@@ -2070,6 +2165,7 @@ function showMainMenu() {
     { label: 'Verlauf', accelerator: 'CmdOrCtrl+H', click: () => openInternal('history') },
     { label: 'Downloads', accelerator: 'CmdOrCtrl+J', click: () => openInternal('downloads') },
     { label: 'Passwörter', click: () => openInternal('passwords') },
+    { label: 'Funkia KI', click: () => openInternal('funkia') },
     { label: 'Erweiterungen', click: () => openInternal('extensions') },
     { label: 'Designs & Anpassungen …', click: () => openInternal('design') },
     { label: 'Volt Studio (Shader & Abläufe)', accelerator: 'CmdOrCtrl+Shift+E', click: () => openInternal('studio') },
@@ -2167,9 +2263,13 @@ ipcMain.on('ui:cmd', (e, name, ...args) => {
       if (d) shell.showItemInFolder(d.path);
       break;
     }
-    case 'openInternal': if (['bookmarks', 'history', 'downloads', 'extensions', 'welcome', 'design', 'search', 'passwords'].includes(args[0])) openInternal(args[0]); break;
+    case 'openInternal': if (['bookmarks', 'history', 'downloads', 'extensions', 'welcome', 'design', 'search', 'passwords', 'funkia'].includes(args[0])) openInternal(args[0]); break;
     case 'pwSave': savePendingPassword(String(args[0] || '')); break;
     case 'vpnMenu': showVpnMenu(); break;
+    case 'syncConnect': syncConnect(args[0]); break;
+    case 'syncNow': runSync(false); break;
+    case 'syncTabs': runSync(true); showSyncTabsMenu(); break;
+    case 'syncOff': syncDisconnect(); break;
     case 'chooseBg': chooseBackground(); break;
     case 'screenshot': screenshot(!!args[0]); break;
     case 'shieldMenu': showShieldMenu(); break;
@@ -2423,8 +2523,11 @@ function downloadSummary() {
 }
 
 function internalPages(prefix) {
-  return tabs.filter(t => t.view && alive(t.view.webContents) && t.view.webContents.getURL().startsWith(prefix))
-    .map(t => t.view.webContents);
+  const views = tabs.map(t => t.view).concat(Array.from(panelViews.values()));
+  return views.filter(v => v && alive(v.webContents) && v.webContents.getURL().startsWith(prefix)).map(v => v.webContents);
+}
+function funkiaTab(mode, text) {
+  createTab(`elektron://start/funkia.html?mode=${encodeURIComponent(mode)}&q=${encodeURIComponent(String(text).slice(0, 6000))}`);
 }
 
 function scheduleDownloadBroadcast() {
@@ -2885,6 +2988,17 @@ ipcMain.handle('internal', async (e, name, ...args) => {
       const h = hostOf(String(args[0]));
       if (h) allowHttp.add(h);
       return true;
+    }
+    case 'funkia.status': return funkia.status();
+    case 'funkia.download': funkia.download(); return true;
+    case 'funkia.cancel': funkia.cancelDownload(); return true;
+    case 'funkia.stop': funkia.stop(); return true;
+    case 'funkia.forget': funkia.forget(String(args[0] || '')); return true;
+    case 'funkia.remove': await funkia.remove(); return true;
+    case 'funkia.ask': {
+      const conv = String(args[0] || '').slice(0, 40), sender = e.sender;
+      if (shield) throw new Error(T('Funkia pausiert, solange du spielst (Spiel-Schutz).'));
+      return funkia.ask(conv, String(args[1] || ''), String(args[2] || ''), (c) => { if (!sender.isDestroyed()) sender.send('internal:funkia-chunk', { conv, ...c }); });
     }
     case 'pw.list': return passwordsReady ? passwords.list() : { available: false, entries: [], never: [] };
     case 'pw.reveal': return passwordsReady ? passwords.reveal(String(args[0])) : null;
@@ -3435,6 +3549,8 @@ app.whenReady().then(async () => {
   setupUpdater();
   setInterval(tick, 1000);
   initVpn();
+  if (settings.syncOn) setTimeout(() => { runSync(true); startSyncTimer(); }, 5000);
+  funkia.init({ dataDir: app.getPath('userData'), langName: () => { try { return new Intl.DisplayNames(['de'], { type: 'language' }).of(i18n.current().code) || 'Deutsch'; } catch { return 'Deutsch'; } }, onChange: (st) => { for (const w of internalPages('elektron://start/funkia')) w.send('internal:funkia-status', st); } });
   initEnergy();
   scheduleGameScan(4000);
   if (process.env.ELEKTRON_TEST) {
@@ -3452,6 +3568,8 @@ app.whenReady().then(async () => {
       if (process.env.ELEKTRON_TEST === 'avolos') avolosTest();
       if (process.env.ELEKTRON_TEST === 'passwords') passwordsTest();
       if (process.env.ELEKTRON_TEST === 'vpn') vpnTest();
+      if (process.env.ELEKTRON_TEST === 'funkia') funkiaTest();
+      if (process.env.ELEKTRON_TEST === 'sync') syncTest();
       if (process.env.ELEKTRON_TEST === 'gaming') { togglePanel('gx'); setGamingMode(true); }
       if (process.env.ELEKTRON_TEST === 'split') { startSplit(tabs[tabs.length - 2].id); setSplitRatio(0.55); }
       if (process.env.ELEKTRON_TEST === 'float') { startSplit(tabs[tabs.length - 2].id); const ft = createTab(HOME, { activate: false }); setTimeout(() => floatTab(ft.id), 800); setTimeout(async () => { for (const f of floatsByBar.values()) console.log('FLOAT-BAR', f.bar.webContents.getURL(), await f.bar.webContents.executeJavaScript('document.querySelector("#fav") ? document.querySelector("#fav").naturalWidth : -1')); }, 6000); }
@@ -3711,6 +3829,7 @@ app.on('web-contents-created', (e, wc) => {
 
 app.on('before-quit', (e) => {
   if (gamingMode) restorePriority();
+  try { runSync(true); } catch {}
   vpn.stop(true);
   store.flushAll();
   if (settings.clearOnExit && !quitting && mainSes) {
@@ -3727,6 +3846,69 @@ app.on('before-quit', (e) => {
 app.on('window-all-closed', () => app.quit());
 
 // ------------------------------------------------------------------ Test für Volt 4.0 (ELEKTRON_TEST=volt, Bilder nach ELEKTRON_SHOTDIR)
+async function syncTest() {
+  const wait = (ms) => new Promise(r => setTimeout(r, ms));
+  const log = (...a) => console.log('SYNC-TEST', ...a);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'volt-sync-'));
+  const pw = 'Test-Sync-123';
+  // „Anderes Gerät“ hat schon eine Datei angelegt
+  voltSync.write(dir, pw, voltSync.merge(null, {
+    bookmarks: [{ url: 'https://vom-handy.example/', title: 'Vom Handy', added: Date.now() }],
+    passwords: [{ origin: 'https://discord.com', username: 'johannes', password: 'Handy-Pass-1', changed: Date.now() }],
+    tabs: { 'Pixel (ab12)': { at: Date.now(), name: 'Pixel', app: 'Volt für Android', list: [{ url: 'https://youtube.com/', title: 'YouTube' }] } }
+  }));
+  store.addBookmark('https://vom-pc.example/', 'Vom PC');
+  fs.writeFileSync(SYNC_KEY_FILE(), safeStorage.encryptString(pw));
+  settings.syncFolder = dir; settings.syncOn = true;
+  createTab('https://example.com/'); await wait(500);
+  log('ok', runSync(true), syncState.status, syncState.error, 'geraete', syncState.devices);
+  log('lesezeichen-vom-handy', !!store.findBookmark('https://vom-handy.example/'));
+  log('passwort-vom-handy', passwords.forOrigin('https://discord.com').map(e => e.password).join());
+  const remote = voltSync.read(dir, pw);
+  log('datei-hat-pc-lesezeichen', remote.bookmarks.some(b => b.url === 'https://vom-pc.example/'), 'tabs-geraete', Object.keys(remote.tabs).length);
+  log('andere-tabs', JSON.stringify(Object.values(syncTabs).map(d => d.list.length)));
+  log('verschluesselt', !fs.readFileSync(voltSync.filePath(dir), 'utf8').includes('Handy-Pass-1'));
+  // Löschen auf diesem PC → nach dem Abgleich auch in der Datei weg
+  const b = store.findBookmark('https://vom-handy.example/'); store.removeBookmark(b.id);
+  runSync(true);
+  log('loeschen-synct', !voltSync.read(dir, pw).bookmarks.some(x => x.url === 'https://vom-handy.example/'));
+  // falsches Passwort
+  fs.writeFileSync(SYNC_KEY_FILE(), safeStorage.encryptString('falsch-falsch'));
+  runSync(true);
+  log('falsches-passwort', syncState.status, syncState.error);
+  togglePanel('gx'); await wait(1500);
+  try { fs.writeFileSync(path.join(process.env.ELEKTRON_SHOTDIR || app.getPath('temp'), 'sync-gx.png'), (await uiView.webContents.capturePage()).toPNG()); } catch {}
+  log('gx', await uiView.webContents.executeJavaScript("document.getElementById('sync-info').textContent + ' | setup-versteckt ' + document.getElementById('sync-setup').hidden"));
+  log('fertig');
+  setTimeout(() => app.exit(0), 300);
+}
+
+async function funkiaTest() {
+  // Prüft im fertig gebauten Programm: node-llama-cpp lädt, das Modell antwortet, die Seite zeigt es an
+  const out = process.env.ELEKTRON_FUNKIA_OUT;
+  const res = { ok: false };
+  try {
+    const t0 = Date.now();
+    let chunks = 0;
+    res.answer = await funkia.ask('test', 'profi', 'Wie heißt die Hauptstadt von Österreich? Antworte mit einem Wort.', () => { chunks++; });
+    res.chunks = chunks; res.seconds = (Date.now() - t0) / 1000; res.gpu = funkia.status().gpu;
+    openInternal('funkia');
+    await new Promise(r => setTimeout(r, 2500));
+    const wc = activeTab().view.webContents;
+    res.page = await wc.executeJavaScript(`document.getElementById('chat').hidden ? 'setup' : 'chat'`);
+    res.ok = /wien|vienna/i.test(res.answer) && res.page === 'chat';
+    try { fs.writeFileSync(path.join(process.env.ELEKTRON_SHOTDIR || app.getPath('temp'), 'funkia.png'), (await wc.capturePage()).toPNG()); } catch {}
+  } catch (e) {
+    res.error = String(e && e.stack || e);
+    openInternal('funkia');
+    await new Promise(r => setTimeout(r, 2000));
+    try { fs.writeFileSync(path.join(process.env.ELEKTRON_SHOTDIR || app.getPath('temp'), 'funkia-setup.png'), (await activeTab().view.webContents.capturePage()).toPNG()); } catch {}
+  }
+  console.log('FUNKIA-TEST', JSON.stringify(res));
+  if (out) fs.writeFileSync(out, JSON.stringify(res));
+  setTimeout(() => app.exit(0), 300);
+}
+
 async function vpnTest() {
   const dir = process.env.ELEKTRON_SHOTDIR || app.getPath('temp');
   const wait = (ms) => new Promise(r => setTimeout(r, ms));

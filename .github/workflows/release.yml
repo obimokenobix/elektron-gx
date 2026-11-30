@@ -153,7 +153,61 @@ jobs:
             ${{ env.SIGN == 'true' && 'Der Installer ist digital signiert (SignPath Foundation).' || 'Windows SmartScreen fragt evtl. nach → „Weitere Informationen“ → „Trotzdem ausführen“.' }}
 
             Bereits installierte Browser aktualisieren sich automatisch.
+
+            **Android:** `Volt-Android-${{ steps.ver.outputs.version }}.apk` aufs Handy laden und installieren (Installation aus unbekannten Quellen erlauben).
           files: |
             dist/Volt-Setup-*.exe
             dist/*.blockmap
             dist/latest.yml
+
+  android:
+    needs: windows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version lesen
+        id: ver
+        run: |
+          V=$(node -p "require('./package.json').version")
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          if gh release view "v$V" --json assets --jq '.assets[].name' -R "$GITHUB_REPOSITORY" | grep -q "Volt-Android-$V.apk"; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/setup-java@v4
+        if: steps.ver.outputs.exists == 'false'
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.ver.outputs.exists == 'false'
+        with: { gradle-version: '8.11.1' }
+      - name: Signierschlüssel
+        if: steps.ver.outputs.exists == 'false'
+        env:
+          KS_B64: ${{ secrets.VOLT_ANDROID_KEYSTORE_B64 }}
+          KS_PW: ${{ secrets.VOLT_ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KS_B64" ] && [ -n "$KS_PW" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/volt.p12"
+            echo "VOLT_KEYSTORE_PASSWORD=$KS_PW" >> "$GITHUB_ENV"
+            echo "Fester Schlüssel aus den Secrets"
+          else
+            # Ohne Secret: Schlüssel nur für diesen Build (Updates brauchen dann Neuinstallation)
+            PW=$(openssl rand -hex 16)
+            keytool -genkeypair -storetype PKCS12 -keystore "$RUNNER_TEMP/volt.p12" -alias volt -keyalg RSA -keysize 3072 -validity 10000 \
+              -storepass "$PW" -keypass "$PW" -dname "CN=Volt, O=Elektron, C=AT"
+            echo "::add-mask::$PW"
+            echo "VOLT_KEYSTORE_PASSWORD=$PW" >> "$GITHUB_ENV"
+            echo "::warning::Kein Android-Signierschlüssel als Secret – Vorschau-Schlüssel verwendet"
+          fi
+          echo "VOLT_KEYSTORE=$RUNNER_TEMP/volt.p12" >> "$GITHUB_ENV"
+      - name: APK bauen
+        if: steps.ver.outputs.exists == 'false'
+        working-directory: android
+        run: gradle assembleRelease -PvoltVersion=${{ steps.ver.outputs.version }} --no-daemon
+      - name: APK zum Release hinzufügen
+        if: steps.ver.outputs.exists == 'false'
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk "Volt-Android-${{ steps.ver.outputs.version }}.apk"
+          gh release upload "v${{ steps.ver.outputs.version }}" "Volt-Android-${{ steps.ver.outputs.version }}.apk" -R "$GITHUB_REPOSITORY" --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
