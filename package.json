@@ -1,7 +1,7 @@
 {
   "name": "elektron-gx",
   "productName": "Volt",
-  "version": "4.5.1",
+  "version": "4.6.0",
   "description": "Volt – der schnelle, sichere Gaming-Browser von Elektron",
   "main": "main.js",
   "author": "Elektron",
@@ -38,6 +38,7 @@
       "hashscan.js",
       "hyper.js",
       "avolos.js",
+      "passwords.js",
       "extras.js",
       "privacy.js",
       "favicons.js",

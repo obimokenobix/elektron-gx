@@ -521,6 +521,7 @@ function renderLanguage() {
 }
 $('#lang-btn').addEventListener('click', () => gx.cmd('openLanguages'));
 $('#design-btn').addEventListener('click', () => gx.cmd('openInternal', 'design'));
+$('#open-passwords').addEventListener('click', () => gx.cmd('openInternal', 'passwords'));
 $('#shield-games-save').addEventListener('click', () => gx.cmd('setSetting', 'shieldGames', $('#shield-games').value));
 $('#shield-games').addEventListener('keydown', (e) => { if (e.key === 'Enter') gx.cmd('setSetting', 'shieldGames', $('#shield-games').value); });
 $('#index-url-save').addEventListener('click', () => gx.cmd('setSetting', 'indexUrl', $('#index-url').value.trim()));

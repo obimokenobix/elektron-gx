@@ -45,6 +45,13 @@
 - **Willkommensseite beim ersten Start** mit empfohlenen Erweiterungen (Malwarebytes Browser Guard, Bitwarden, optional Avast) zum Ankreuzen
 - **Automatische Updates** über GitHub Releases; als Standardbrowser auswählbar
 
+**Neu in 4.6 – Passwort-Manager**
+
+- Volt fragt nach dem Anmelden, ob das Passwort gespeichert werden soll (oder ein geändertes aktualisiert werden soll), und füllt es beim nächsten Mal aus – erst wenn du ein Anmeldefeld anklickst, nur im Hauptfenster und nur auf genau derselben Seite (https)
+- Verschlüsselt mit der Windows-Verschlüsselung (DPAPI über Electrons safeStorage) in `passwoerter.dat` – nie im Klartext, nie hochgeladen; private Tabs speichern nichts
+- Seite „Passwörter“ (Menü → Passwörter oder GX Control → Schutz): suchen, anzeigen, kopieren (nach 30 Sekunden wieder aus der Zwischenablage), bearbeiten, löschen, von Hand hinzufügen, Warnung bei schwachen und mehrfach verwendeten Passwörtern, Generator für sichere Passwörter
+- Woher eine Anmeldung kommt, bestimmt Volt selbst aus dem Frame – eine Seite kann nie Passwörter anderer Seiten abfragen
+
 **4.5.1:** HyperSearch X ohne die Leiste „Im ganzen Web suchen“ (DuckDuckGo, Google, Steam …) – die Treffer stehen direkt auf der Seite. Wikipedia-Begriffsklärungen („SSS steht für: …“) erscheinen nicht mehr als Übersicht
 
 **Neu in 4.5 – Avolos-Engine und Spiel-Schutz**

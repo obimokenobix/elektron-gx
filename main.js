@@ -8,14 +8,16 @@ process.on('unhandledRejection', (e) => { console.error('UNHANDLED', e && e.stac
  */
 const {
   app, BaseWindow, WebContentsView, ipcMain, session, Menu, MenuItem, dialog, nativeImage,
-  protocol, shell, clipboard, net, webContents: wcModule, powerMonitor
+  protocol, shell, clipboard, net, webContents: wcModule, powerMonitor, safeStorage
 } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { pathToFileURL } = require('url');
 const { execFile } = require('child_process');
+const crypto = require('crypto');
 const avolos = require('./avolos');
+const passwords = require('./passwords');
 // Der Browser hieß früher „Elektron GX“ und „Elektron“ (jetzt Volt) – Lesezeichen, Verlauf und Einstellungen bleiben im bisherigen Ordner
 try { app.setPath('userData', path.join(app.getPath('appData'), 'Elektron GX')); } catch {}
 const { createStore } = require('./store');
@@ -108,6 +110,7 @@ const DEFAULTS = {
   gameShield: true,        // Spiel-Schutz: läuft ein PC-Spiel, schützt Volt dessen Ping und Leistung
   gameShieldNet: true,     // Spiel-Schutz: Bandbreite der Tabs drosseln und Downloads pausieren
   shieldGames: [],         // eigene Spiele für den Spiel-Schutz (Programmnamen, z. B. meinspiel.exe)
+  passwordManager: true,   // Passwort-Manager: Passwörter speichern und ausfüllen (verschlüsselt auf diesem PC)
   unlockFps: false,
   maxSecurity: false,      // V8 ohne JIT (wie Edge „Verstärkte Sicherheit“) – sicherer, aber langsamer
   blockedTotal: 0,
@@ -293,6 +296,7 @@ let split = null;              // { a, b, ratio, geo } – zwei Tabs nebeneinand
 let splitDragging = false;
 const floatsByBar = new Map(); // webContents-ID der Fensterleiste -> schwebendes Fenster
 const store = createStore(app.getPath('userData'));
+// Passwort-Manager: erst nach app.ready verfügbar (Windows-Verschlüsselung)
 let privateSes = null;
 let suggestView = null;
 let suggest = { items: [], selected: -1, query: '', seq: 0, open: false };
@@ -412,8 +416,10 @@ function snapshot() {
       highPerfGpu: settings.highPerfGpu, unlockFps: settings.unlockFps, maxSecurity: settings.maxSecurity,
       gpuProfile: settings.gpuProfile, avolosRam: settings.avolosRam, refererTrim: settings.refererTrim,
       energyMode: settings.energyMode, gameShield: settings.gameShield, gameShieldNet: settings.gameShieldNet,
-      shieldGames: avolos.cleanCustomGames(settings.shieldGames).join(', ')
+      shieldGames: avolos.cleanCustomGames(settings.shieldGames).join(', '),
+      passwordManager: settings.passwordManager
     },
+    passwords: { count: passwordsReady ? passwords.count() : 0, available: passwordsReady && passwords.available() },
     avolos: { energy: energyOn, battery: onBattery, game: shield ? shield.name : null, memFreed: avolosMemFreed, referrers: referrersTrimmed },
     needsRestart: settings.gpuProfile !== bootSettings.gpuProfile || settings.unlockFps !== bootSettings.unlockFps || settings.maxSecurity !== bootSettings.maxSecurity,
     versions: { app: app.getVersion(), chrome: process.versions.chrome, electron: process.versions.electron, engine: avolos.NAME + ' ' + avolos.VERSION }
@@ -1952,6 +1958,7 @@ function setSetting(key, value) {
       settings.gameShieldNet = !!value;
       if (shield) { allWebContents().forEach(applyNetLimit); if (value) pauseDownloadsForShield(); else resumeShieldDownloads(); }
       break;
+    case 'passwordManager': settings.passwordManager = !!value; break;
     case 'shieldGames': settings.shieldGames = avolos.cleanCustomGames(value); scheduleGameScan(500); toast('Eigene Spiele gespeichert'); break;
     case 'unlockFps': settings.unlockFps = !!value; break;
     default: return;
@@ -1999,6 +2006,7 @@ function showMainMenu() {
     { label: settings.showBookmarkBar ? 'Lesezeichenleiste ausblenden' : 'Lesezeichenleiste anzeigen', accelerator: 'CmdOrCtrl+Shift+B', click: () => setSetting('showBookmarkBar', !settings.showBookmarkBar) },
     { label: 'Verlauf', accelerator: 'CmdOrCtrl+H', click: () => openInternal('history') },
     { label: 'Downloads', accelerator: 'CmdOrCtrl+J', click: () => openInternal('downloads') },
+    { label: 'Passwörter', click: () => openInternal('passwords') },
     { label: 'Erweiterungen', click: () => openInternal('extensions') },
     { label: 'Designs & Anpassungen …', click: () => openInternal('design') },
     { label: 'Volt Studio (Shader & Abläufe)', accelerator: 'CmdOrCtrl+Shift+E', click: () => openInternal('studio') },
@@ -2096,7 +2104,8 @@ ipcMain.on('ui:cmd', (e, name, ...args) => {
       if (d) shell.showItemInFolder(d.path);
       break;
     }
-    case 'openInternal': if (['bookmarks', 'history', 'downloads', 'extensions', 'welcome', 'design', 'search'].includes(args[0])) openInternal(args[0]); break;
+    case 'openInternal': if (['bookmarks', 'history', 'downloads', 'extensions', 'welcome', 'design', 'search', 'passwords'].includes(args[0])) openInternal(args[0]); break;
+    case 'pwSave': savePendingPassword(String(args[0] || '')); break;
     case 'chooseBg': chooseBackground(); break;
     case 'screenshot': screenshot(!!args[0]); break;
     case 'shieldMenu': showShieldMenu(); break;
@@ -2552,7 +2561,7 @@ async function readerMode() {
 const BACKUP_KEYS = ['accent', 'accentNormal', 'style', 'background', 'preferredAI', 'ramLimit', 'cpuLimit', 'netLimit',
   'autoSleep', 'adblock', 'ytSkip', 'camera', 'mic', 'autoPip', 'showBookmarkBar', 'freezeOnMinimize', 'restoreSession',
   'httpsOnly', 'phishingProtect', 'scanDownloads', 'cloudScan', 'secureDns', 'blockThirdPartyCookies', 'fingerprintProtect', 'cleanLinks', 'gpc', 'webrtcProtect', 'preconnect', 'searchEngine', 'searchSuggest', 'hyperWeb', 'siteStyles', 'uiCss', 'overviewMode', 'indexUrl',
-  'gpuProfile', 'avolosRam', 'refererTrim', 'energyMode', 'gameShield', 'gameShieldNet', 'shieldGames'];
+  'gpuProfile', 'avolosRam', 'refererTrim', 'energyMode', 'gameShield', 'gameShieldNet', 'shieldGames', 'passwordManager'];
 async function backupData() {
   const r = await dialog.showSaveDialog(win, {
     title: 'Lesezeichen und Einstellungen sichern',
@@ -2710,8 +2719,67 @@ const FP_SEED = Math.floor(Math.random() * 0x7fffffff);
 ipcMain.on('fp-config', (e) => {
   let top = '';
   try { top = (e.senderFrame && e.senderFrame.top && e.senderFrame.top.url) || e.sender.getURL(); } catch {}
-  e.returnValue = { on: !!settings.fingerprintProtect && shieldOn(top, 'fp'), seed: FP_SEED, gpc: !!settings.gpc, deamp: !!settings.cleanLinks };
+  e.returnValue = { on: !!settings.fingerprintProtect && shieldOn(top, 'fp'), seed: FP_SEED, gpc: !!settings.gpc, deamp: !!settings.cleanLinks,
+    pw: !!(settings.passwordManager && passwordsReady && passwords.available() && isTopFrame(e) && passwords.originOf(top)) };
 });
+
+// ------------------------------------------------------------------ Passwort-Manager
+// Die Seite meldet nur, was du eingetippt hast. Woher (welche Seite) bestimmt Volt selbst
+// aus dem Frame – einer Seite wird nie geglaubt, für wen sie sich ausgibt.
+let passwordsReady = false;
+let pendingPw = null; // { id, origin, username, password, at }
+function initPasswords() {
+  // Nur im Test unter Linux ohne Schlüsselbund: die Testverschlüsselung von Chromium erlauben
+  if (process.env.ELEKTRON_TEST && process.platform === 'linux') { try { safeStorage.setUsePlainTextEncryption(true); } catch {} }
+  try { passwords.init(app.getPath('userData'), safeStorage); passwordsReady = true; } catch (e) { console.warn('Passwort-Manager:', e.message); }
+}
+function isTopFrame(e) {
+  try { return !!e.senderFrame && !e.senderFrame.parent && e.senderFrame === e.sender.mainFrame; } catch { return false; }
+}
+function pwOriginOf(e) {
+  if (!isTopFrame(e)) return null;
+  const t = tabByWcId(e.sender.id);
+  if (!t) return null; // nur echte Tabs, keine Seitenleiste
+  return { origin: passwords.originOf(e.senderFrame.url), tab: t };
+}
+ipcMain.on('pw-capture', (e, username, password) => {
+  if (!settings.passwordManager || !passwordsReady || !passwords.available()) return;
+  const src = pwOriginOf(e);
+  if (!src || !src.origin || src.tab.private) return;
+  username = String(username || '').slice(0, 300); password = String(password || '').slice(0, 1000);
+  const offer = passwords.shouldOffer(src.origin, username, password);
+  if (!offer) return;
+  pendingPw = { id: crypto.randomBytes(6).toString('hex'), origin: src.origin, username, password, at: Date.now() };
+  const host = src.origin.replace(/^https?:\/\/(www\.)?/, '');
+  toast((offer === 'neu' ? 'Passwort für {0} speichern?' : 'Geändertes Passwort für {0} speichern?').replace('{0}', host),
+    { action: 'Speichern', cmd: 'pwSave', arg: pendingPw.id });
+});
+function savePendingPassword(id) {
+  const p = pendingPw;
+  if (!p || p.id !== id || Date.now() - p.at > 5 * 60000) return;
+  pendingPw = null;
+  try { passwords.save(p.origin, p.username, p.password); toast('Passwort gespeichert', { action: 'Passwörter', cmd: 'openInternal', arg: 'passwords' }); }
+  catch (err) { toast('Passwort konnte nicht gespeichert werden'); }
+  for (const wc of internalPages('elektron://start/passwords')) wc.send('internal:passwords-changed');
+}
+ipcMain.handle('pw-get', (e, typedUser) => {
+  if (!settings.passwordManager || !passwordsReady) return null;
+  const src = pwOriginOf(e);
+  if (!src || !src.origin) return null;
+  const list = passwords.forOrigin(src.origin);
+  if (!list.length) return null;
+  const typed = String(typedUser || '').trim().toLowerCase();
+  const pick = (typed && list.find(x => x.username.toLowerCase() === typed)) || list[0];
+  passwords.markUsed(pick.id);
+  return { username: pick.username, password: pick.password, count: list.length };
+});
+let pwClipTimer = null;
+function copySecret(text) {
+  clipboard.writeText(text);
+  clearTimeout(pwClipTimer);
+  // Nach 30 Sekunden wieder aus der Zwischenablage entfernen (nur wenn noch dasselbe drinsteht)
+  pwClipTimer = setTimeout(() => { if (clipboard.readText() === text) clipboard.writeText(''); }, 30000);
+}
 
 ipcMain.handle('internal', async (e, name, ...args) => {
   const from = e.senderFrame ? e.senderFrame.url : '';
@@ -2753,6 +2821,20 @@ ipcMain.handle('internal', async (e, name, ...args) => {
       if (h) allowHttp.add(h);
       return true;
     }
+    case 'pw.list': return passwordsReady ? passwords.list() : { available: false, entries: [], never: [] };
+    case 'pw.reveal': return passwordsReady ? passwords.reveal(String(args[0])) : null;
+    case 'pw.copy': { const v = passwordsReady ? passwords.reveal(String(args[0])) : null; if (v) copySecret(v); return !!v; }
+    case 'pw.copyText': copySecret(String(args[0] || '').slice(0, 1000)); return true;
+    case 'pw.remove': return passwordsReady && passwords.remove(String(args[0]));
+    case 'pw.update': return passwordsReady && passwords.update(String(args[0]), { username: args[1] && args[1].username, password: args[1] && args[1].password });
+    case 'pw.add': {
+      if (!passwordsReady) return { ok: false };
+      let site = String(args[0] || '').trim();
+      if (site && !/^https?:\/\//i.test(site)) site = 'https://' + site;
+      try { passwords.save(site, String(args[1] || ''), String(args[2] || '')); return { ok: true }; } catch (err) { return { ok: false, error: err.message }; }
+    }
+    case 'pw.removeNever': if (passwordsReady) passwords.removeNever(String(args[0])); return true;
+    case 'pw.generate': return passwords.generate(Math.min(64, Math.max(12, Number(args[0]) || 20)));
     case 'look': return lookInfo();
     case 'hyper.info': return hyperInfo();
     case 'design.get': return { sites: settings.siteStyles, ui: settings.uiCss };
@@ -3232,6 +3314,7 @@ app.on('second-instance', (e, argv) => {
 });
 
 app.whenReady().then(async () => {
+  initPasswords();
   perf('ready');
   applyDns();
   Menu.setApplicationMenu(null);
@@ -3301,6 +3384,7 @@ app.whenReady().then(async () => {
       if (process.env.ELEKTRON_TEST === 'index') voltIndexTest();
       if (process.env.ELEKTRON_TEST === 'live') voltLiveTest();
       if (process.env.ELEKTRON_TEST === 'avolos') avolosTest();
+      if (process.env.ELEKTRON_TEST === 'passwords') passwordsTest();
       if (process.env.ELEKTRON_TEST === 'gaming') { togglePanel('gx'); setGamingMode(true); }
       if (process.env.ELEKTRON_TEST === 'split') { startSplit(tabs[tabs.length - 2].id); setSplitRatio(0.55); }
       if (process.env.ELEKTRON_TEST === 'float') { startSplit(tabs[tabs.length - 2].id); const ft = createTab(HOME, { activate: false }); setTimeout(() => floatTab(ft.id), 800); setTimeout(async () => { for (const f of floatsByBar.values()) console.log('FLOAT-BAR', f.bar.webContents.getURL(), await f.bar.webContents.executeJavaScript('document.querySelector("#fav") ? document.querySelector("#fav").naturalWidth : -1')); }, 6000); }
@@ -3575,6 +3659,67 @@ app.on('before-quit', (e) => {
 app.on('window-all-closed', () => app.quit());
 
 // ------------------------------------------------------------------ Test für Volt 4.0 (ELEKTRON_TEST=volt, Bilder nach ELEKTRON_SHOTDIR)
+async function passwordsTest() {
+  const dir = process.env.ELEKTRON_SHOTDIR || app.getPath('temp');
+  const wait = (ms) => new Promise(r => setTimeout(r, ms));
+  const log = (...a) => console.log('PW-TEST', ...a);
+  const http = require('http');
+  const page = `<!doctype html><meta charset=utf-8><title>Login</title><form id=f action="/done" method=post>
+    <input id=u name=u autocomplete=username><input id=p name=p type=password autocomplete=current-password><button type=submit>Anmelden</button></form>`;
+  const mk = () => new Promise(res => { const srv = http.createServer((q, r) => { r.setHeader('Content-Type', 'text/html'); r.end(q.url.startsWith('/done') ? '<p>ok</p>' : page); }).listen(0, '127.0.0.1', () => res(srv)); });
+  const a = await mk(), b = await mk();
+  const A = `http://127.0.0.1:${a.address().port}/`, B = `http://127.0.0.1:${b.address().port}/`;
+  const loaded = (wc) => new Promise(r => { if (!wc.isLoading()) return r(); wc.once('did-finish-load', r); });
+  log('verfuegbar', passwordsReady, passwords.available(), 'backend', (() => { try { return safeStorage.getSelectedStorageBackend(); } catch { return '?'; } })());
+  // 1) Anmelden → Volt fragt → speichern
+  let t = createTab(A); await wait(300); await loaded(t.view.webContents); await wait(500);
+  await t.view.webContents.executeJavaScript(`document.getElementById('u').value='johannes@example.com';document.getElementById('p').value='Geheim-123!';document.querySelector('button').click();`);
+  await wait(1200);
+  log('frage', !!pendingPw, pendingPw && pendingPw.origin, pendingPw && pendingPw.username);
+  if (pendingPw) savePendingPassword(pendingPw.id);
+  const l = passwords.list();
+  log('gespeichert', l.entries.length, JSON.stringify(l.entries.map(e => [e.host, e.username, e.weak])), 'liste-ohne-passwort', !JSON.stringify(l).includes('Geheim-123!'));
+  const pf = path.join(app.getPath('userData'), 'passwoerter.dat');
+  if (fs.existsSync(pf)) log('datei-verschluesselt', !fs.readFileSync(path.join(app.getPath('userData'), 'passwoerter.dat')).toString('latin1').includes('Geheim-123!'));
+  // 2) gleiche Seite → beim Anklicken ausfüllen
+  t.view.webContents.loadURL(A); await wait(300); await loaded(t.view.webContents); await wait(500);
+  const before = await t.view.webContents.executeJavaScript(`document.getElementById('p').value`);
+  await t.view.webContents.executeJavaScript(`document.getElementById('u').focus()`);
+  await wait(800);
+  log('vor-klick-leer', before === '', 'ausgefuellt', await t.view.webContents.executeJavaScript(`document.getElementById('u').value + ' | ' + (document.getElementById('p').value === 'Geheim-123!')`));
+  // 3) gleiches Passwort nochmal absenden → keine erneute Frage
+  pendingPw = null;
+  await t.view.webContents.executeJavaScript(`document.querySelector('button').click()`); await wait(1000);
+  log('keine-doppelfrage', pendingPw === null);
+  // 4) andere Seite (anderer Ursprung) → nichts ausfüllen
+  t.view.webContents.loadURL(B); await wait(300); await loaded(t.view.webContents); await wait(500);
+  await t.view.webContents.executeJavaScript(`document.getElementById('p').focus()`); await wait(800);
+  log('fremde-seite-leer', await t.view.webContents.executeJavaScript(`document.getElementById('p').value === ''`));
+  // 5) privater Tab → nicht nachfragen
+  const pt = createTab(B, { private: true }); await wait(300); await loaded(pt.view.webContents); await wait(500);
+  pendingPw = null;
+  await pt.view.webContents.executeJavaScript(`document.getElementById('u').value='x';document.getElementById('p').value='y-Privat-1';document.querySelector('button').click();`);
+  await wait(1000);
+  log('privat-keine-frage', pendingPw === null);
+  // 6) Ausschalten → kein Ausfüllen
+  setSetting('passwordManager', false);
+  t.view.webContents.loadURL(A); await wait(300); await loaded(t.view.webContents); await wait(500);
+  await t.view.webContents.executeJavaScript(`document.getElementById('p').focus()`); await wait(800);
+  log('aus-leer', await t.view.webContents.executeJavaScript(`document.getElementById('p').value === ''`));
+  setSetting('passwordManager', true);
+  // 7) Verwaltungsseite
+  passwords.save('https://discord.com', 'johannes', '123456');
+  passwords.save('https://github.com', 'johannes', '123456');
+  log('generator', passwords.generate().length, /[A-Z]/.test(passwords.generate()) && /\d/.test(passwords.generate()));
+  openInternal('passwords'); await wait(1500);
+  const pg = activeTab().view.webContents;
+  log('seite', await pg.executeJavaScript(`document.querySelectorAll('#list .row').length + ' | ' + document.getElementById('summary').textContent`));
+  try { fs.writeFileSync(path.join(dir, 'pw-seite.png'), (await pg.capturePage()).toPNG()); } catch {}
+  a.close(); b.close();
+  log('fertig');
+  setTimeout(() => app.exit(0), 300);
+}
+
 async function avolosTest() {
   const dir = process.env.ELEKTRON_SHOTDIR || app.getPath('temp');
   const wait = (ms) => new Promise(r => setTimeout(r, ms));
