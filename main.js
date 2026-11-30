@@ -19,6 +19,7 @@ const crypto = require('crypto');
 const avolos = require('./avolos');
 const passwords = require('./passwords');
 const vpn = require('./vpn');
+const funkia = require('./funkia');
 // Der Browser hieß früher „Elektron GX“ und „Elektron“ (jetzt Volt) – Lesezeichen, Verlauf und Einstellungen bleiben im bisherigen Ordner
 try { app.setPath('userData', path.join(app.getPath('appData'), 'Elektron GX')); } catch {}
 const { createStore } = require('./store');
@@ -58,7 +59,8 @@ const WEB_PANELS = {
   discord: 'https://discord.com/app',
   twitch: 'https://www.twitch.tv/',
   youtube: 'https://www.youtube.com/',
-  whatsapp: 'https://web.whatsapp.com/'
+  whatsapp: 'https://web.whatsapp.com/',
+  funkia: 'elektron://start/funkia.html'
 };
 
 // ------------------------------------------------------------------ Einstellungen
@@ -1251,6 +1253,8 @@ function showContextMenu(wc, p, tab) {
       { label: `Mit ${engine().name} suchen: „${short}“`, click: () => createTab(searchUrl(s)) },
       { label: `Mit ${aiName} erklären`, click: () => openAI(T('Erkläre mir das bitte einfach und auf Deutsch:') + '\n\n' + s.slice(0, 3000)) },
       { label: 'Übersetzen', click: () => translateText(s) },
+      { label: 'Mit Funkia übersetzen (offline)', click: () => funkiaTab('uebersetzer', s) },
+      { label: 'Mit Funkia erklären (offline)', click: () => funkiaTab('lehrer', T('Erkläre mir das bitte einfach:') + '\n\n' + s.slice(0, 3000)) },
       { type: 'separator' }
     );
   }
@@ -1448,6 +1452,7 @@ async function scanGames() {
 }
 function startShield(game) {
   shield = { exe: game.exe, name: game.name, ownGaming: !gamingMode, paused: [], misses: 0 };
+  funkia.unload(); // KI-Modell aus dem Speicher – der RAM gehört jetzt dem Spiel
   if (shield.ownGaming) setGamingMode(true, true);
   if (settings.gameShieldNet) { allWebContents().forEach(applyNetLimit); pauseDownloadsForShield(); }
   toast(settings.gameShieldNet
@@ -2071,6 +2076,7 @@ function showMainMenu() {
     { label: 'Verlauf', accelerator: 'CmdOrCtrl+H', click: () => openInternal('history') },
     { label: 'Downloads', accelerator: 'CmdOrCtrl+J', click: () => openInternal('downloads') },
     { label: 'Passwörter', click: () => openInternal('passwords') },
+    { label: 'Funkia KI', click: () => openInternal('funkia') },
     { label: 'Erweiterungen', click: () => openInternal('extensions') },
     { label: 'Designs & Anpassungen …', click: () => openInternal('design') },
     { label: 'Volt Studio (Shader & Abläufe)', accelerator: 'CmdOrCtrl+Shift+E', click: () => openInternal('studio') },
@@ -2168,7 +2174,7 @@ ipcMain.on('ui:cmd', (e, name, ...args) => {
       if (d) shell.showItemInFolder(d.path);
       break;
     }
-    case 'openInternal': if (['bookmarks', 'history', 'downloads', 'extensions', 'welcome', 'design', 'search', 'passwords'].includes(args[0])) openInternal(args[0]); break;
+    case 'openInternal': if (['bookmarks', 'history', 'downloads', 'extensions', 'welcome', 'design', 'search', 'passwords', 'funkia'].includes(args[0])) openInternal(args[0]); break;
     case 'pwSave': savePendingPassword(String(args[0] || '')); break;
     case 'vpnMenu': showVpnMenu(); break;
     case 'chooseBg': chooseBackground(); break;
@@ -2424,8 +2430,11 @@ function downloadSummary() {
 }
 
 function internalPages(prefix) {
-  return tabs.filter(t => t.view && alive(t.view.webContents) && t.view.webContents.getURL().startsWith(prefix))
-    .map(t => t.view.webContents);
+  const views = tabs.map(t => t.view).concat(Array.from(panelViews.values()));
+  return views.filter(v => v && alive(v.webContents) && v.webContents.getURL().startsWith(prefix)).map(v => v.webContents);
+}
+function funkiaTab(mode, text) {
+  createTab(`elektron://start/funkia.html?mode=${encodeURIComponent(mode)}&q=${encodeURIComponent(String(text).slice(0, 6000))}`);
 }
 
 function scheduleDownloadBroadcast() {
@@ -2886,6 +2895,17 @@ ipcMain.handle('internal', async (e, name, ...args) => {
       const h = hostOf(String(args[0]));
       if (h) allowHttp.add(h);
       return true;
+    }
+    case 'funkia.status': return funkia.status();
+    case 'funkia.download': funkia.download(); return true;
+    case 'funkia.cancel': funkia.cancelDownload(); return true;
+    case 'funkia.stop': funkia.stop(); return true;
+    case 'funkia.forget': funkia.forget(String(args[0] || '')); return true;
+    case 'funkia.remove': await funkia.remove(); return true;
+    case 'funkia.ask': {
+      const conv = String(args[0] || '').slice(0, 40), sender = e.sender;
+      if (shield) throw new Error(T('Funkia pausiert, solange du spielst (Spiel-Schutz).'));
+      return funkia.ask(conv, String(args[1] || ''), String(args[2] || ''), (c) => { if (!sender.isDestroyed()) sender.send('internal:funkia-chunk', { conv, ...c }); });
     }
     case 'pw.list': return passwordsReady ? passwords.list() : { available: false, entries: [], never: [] };
     case 'pw.reveal': return passwordsReady ? passwords.reveal(String(args[0])) : null;
@@ -3436,6 +3456,7 @@ app.whenReady().then(async () => {
   setupUpdater();
   setInterval(tick, 1000);
   initVpn();
+  funkia.init({ dataDir: app.getPath('userData'), onChange: (st) => { for (const w of internalPages('elektron://start/funkia')) w.send('internal:funkia-status', st); } });
   initEnergy();
   scheduleGameScan(4000);
   if (process.env.ELEKTRON_TEST) {
@@ -3453,6 +3474,7 @@ app.whenReady().then(async () => {
       if (process.env.ELEKTRON_TEST === 'avolos') avolosTest();
       if (process.env.ELEKTRON_TEST === 'passwords') passwordsTest();
       if (process.env.ELEKTRON_TEST === 'vpn') vpnTest();
+      if (process.env.ELEKTRON_TEST === 'funkia') funkiaTest();
       if (process.env.ELEKTRON_TEST === 'gaming') { togglePanel('gx'); setGamingMode(true); }
       if (process.env.ELEKTRON_TEST === 'split') { startSplit(tabs[tabs.length - 2].id); setSplitRatio(0.55); }
       if (process.env.ELEKTRON_TEST === 'float') { startSplit(tabs[tabs.length - 2].id); const ft = createTab(HOME, { activate: false }); setTimeout(() => floatTab(ft.id), 800); setTimeout(async () => { for (const f of floatsByBar.values()) console.log('FLOAT-BAR', f.bar.webContents.getURL(), await f.bar.webContents.executeJavaScript('document.querySelector("#fav") ? document.querySelector("#fav").naturalWidth : -1')); }, 6000); }
@@ -3728,6 +3750,27 @@ app.on('before-quit', (e) => {
 app.on('window-all-closed', () => app.quit());
 
 // ------------------------------------------------------------------ Test für Volt 4.0 (ELEKTRON_TEST=volt, Bilder nach ELEKTRON_SHOTDIR)
+async function funkiaTest() {
+  // Prüft im fertig gebauten Programm: node-llama-cpp lädt, das Modell antwortet, die Seite zeigt es an
+  const out = process.env.ELEKTRON_FUNKIA_OUT;
+  const res = { ok: false };
+  try {
+    const t0 = Date.now();
+    let chunks = 0;
+    res.answer = await funkia.ask('test', 'profi', 'Wie heißt die Hauptstadt von Österreich? Antworte mit einem Wort.', () => { chunks++; });
+    res.chunks = chunks; res.seconds = (Date.now() - t0) / 1000; res.gpu = funkia.status().gpu;
+    openInternal('funkia');
+    await new Promise(r => setTimeout(r, 2500));
+    const wc = activeTab().view.webContents;
+    res.page = await wc.executeJavaScript(`document.getElementById('chat').hidden ? 'setup' : 'chat'`);
+    res.ok = /wien|vienna/i.test(res.answer) && res.page === 'chat';
+    try { fs.writeFileSync(path.join(process.env.ELEKTRON_SHOTDIR || app.getPath('temp'), 'funkia.png'), (await wc.capturePage()).toPNG()); } catch {}
+  } catch (e) { res.error = String(e && e.stack || e); }
+  console.log('FUNKIA-TEST', JSON.stringify(res));
+  if (out) fs.writeFileSync(out, JSON.stringify(res));
+  setTimeout(() => app.exit(0), 300);
+}
+
 async function vpnTest() {
   const dir = process.env.ELEKTRON_SHOTDIR || app.getPath('temp');
   const wait = (ms) => new Promise(r => setTimeout(r, ms));

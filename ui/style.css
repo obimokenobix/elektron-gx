@@ -463,3 +463,6 @@ body.style-normal .pill-btn.on, body.style-normal #omnibox:focus-within { box-sh
 #pw-btn { position: relative; }
 #pw-btn .dot { display: none; position: absolute; top: 6px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 #pw-btn.has .dot { display: block; }
+.rail-btn.funkia svg { fill: currentColor; stroke: none; }
+.rail-btn.funkia { color: #ffb340; }
+.rail-btn.funkia.active, .rail-btn.funkia:hover { color: #fff; }

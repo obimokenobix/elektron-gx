@@ -107,7 +107,7 @@ async function ensureLoaded() {
     set({ status: 'loading', error: '' });
     try {
       const { getLlama } = await import('node-llama-cpp');
-      if (!llama) llama = await getLlama({ gpu: process.env.ELEKTRON_TEST ? false : 'auto', logLevel: 'error' });
+      if (!llama) llama = await getLlama({ gpu: process.env.ELEKTRON_TEST ? false : 'auto', build: 'never', logLevel: 'error' });
       model = await llama.loadModel({ modelPath: modelPath() });
       context = await model.createContext({ contextSize: { max: 8192 }, sequences: 4 });
       set({ status: 'ready', gpu: llama.gpu || 'cpu' });

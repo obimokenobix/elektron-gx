@@ -41,6 +41,7 @@
       "avolos.js",
       "passwords.js",
       "vpn.js",
+      "funkia.js",
       "extras.js",
       "privacy.js",
       "favicons.js",
@@ -57,7 +58,10 @@
       "ui/**",
       "start/**",
       "assets/**",
-      "package.json"
+      "package.json",
+      "!node_modules/@node-llama-cpp/*cuda*/**",
+      "!node_modules/@node-llama-cpp/*cuda*",
+      "!node_modules/node-llama-cpp/llama/llama.cpp/**"
     ],
     "asar": true,
     "electronFuses": {
@@ -125,6 +129,11 @@
           "**/*"
         ]
       }
+    ],
+    "asarUnpack": [
+      "node_modules/node-llama-cpp/bins/**",
+      "node_modules/node-llama-cpp/llama/**",
+      "node_modules/@node-llama-cpp/**"
     ]
   },
   "repository": {
