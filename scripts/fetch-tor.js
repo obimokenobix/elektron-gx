@@ -61,15 +61,28 @@ async function main() {
   fs.writeFileSync(tgzPath, tgz);
   fs.writeFileSync(tgzPath + '.asc', sig);
 
-  // Schlüssel holen und Signatur prüfen
-  const key = await get(`https://keys.openpgp.org/vks/v1/by-fingerprint/${TOR_KEY_FPR}`, true);
-  fs.writeFileSync(path.join(tmp, 'tor.key'), key);
+  // Schlüssel holen (Web Key Directory des Tor-Projekts, Ersatz: keys.openpgp.org) und Signatur prüfen.
+  // Ob der Schlüssel stimmt, entscheidet allein der fest eingetragene Fingerabdruck.
+  const keySources = [
+    'https://openpgpkey.torproject.org/.well-known/openpgpkey/torproject.org/hu/kounek7zrdx745qydx6p59t9mqjpuhdf',
+    `https://keys.openpgp.org/vks/v1/by-fingerprint/${TOR_KEY_FPR}`
+  ];
   const gpg = gpgBin();
-  const g = (args, opts = {}) => execFileSync(gpg, ['--homedir', home, '--batch', '--no-tty', ...args], { encoding: 'utf8', ...opts });
-  g(['--import', path.join(tmp, 'tor.key')], { stdio: 'pipe' });
+  // Relative Pfade + Arbeitsordner: das gpg aus Git für Windows versteht keine C:\-Pfade
+  const g = (args) => execFileSync(gpg, ['--homedir', 'gnupg', '--batch', '--no-tty', ...args], { encoding: 'utf8', cwd: tmp, stdio: ['ignore', 'pipe', 'pipe'] });
+  let imported = false;
+  for (const src of keySources) {
+    try {
+      fs.writeFileSync(path.join(tmp, 'tor.key'), await get(src, true));
+      g(['--import', 'tor.key']);
+      imported = true;
+      break;
+    } catch (e) { console.log('Schlüssel-Quelle fehlgeschlagen:', src, String(e.stderr || e.message).slice(0, 300)); }
+  }
+  if (!imported) throw new Error('Signierschlüssel des Tor-Projekts nicht verfügbar');
   let st = '';
-  try { st = g(['--status-fd', '1', '--verify', tgzPath + '.asc', tgzPath], { stdio: ['ignore', 'pipe', 'pipe'] }); }
-  catch (e) { st = String(e.stdout || ''); }
+  try { st = g(['--status-fd', '1', '--verify', file + '.asc', file]); }
+  catch (e) { st = String(e.stdout || '') + String(e.stderr || ''); }
   const valid = st.split('\n').find(l => l.startsWith('[GNUPG:] VALIDSIG'));
   if (!valid || !valid.trim().split(/\s+/).includes(TOR_KEY_FPR)) {
     console.error(st);
