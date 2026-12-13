@@ -1,0 +1,40 @@
+# Testet das Setup mit eigener Oberfläche (setup/) auf echtem Windows:
+# baut Volt-Setup.exe, lädt damit die neueste Volt-Version von GitHub, prüft sie, installiert sie
+# in einen Testordner und speichert Bildschirmfotos der Schritte.
+name: Setup testen
+
+on:
+  push:
+    branches: [main]
+    paths: ['setup/**', '.github/workflows/setup-test.yml']
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup bauen
+        shell: pwsh
+        run: ./setup/build.ps1 -Out dist/Volt-Setup.exe
+      - name: Echter Download + Installation (Testordner)
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'volt-test'
+          $shots = Join-Path $env:RUNNER_TEMP 'fotos'
+          $p = Start-Process -FilePath dist/Volt-Setup.exe -ArgumentList '--test-download','--auto','--test-dir',"`"$dir`"",'--shots',"`"$shots`"" -PassThru -RedirectStandardError (Join-Path $env:RUNNER_TEMP 'err.txt')
+          if (-not $p.WaitForExit(1500000)) { Stop-Process -Id $p.Id -Force; throw 'Zeitüberschreitung' }
+          Get-Content (Join-Path $env:RUNNER_TEMP 'err.txt') -ErrorAction SilentlyContinue
+          Get-ChildItem $shots -ErrorAction SilentlyContinue | Select-Object Name, Length
+          Write-Host "Exitcode: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { throw "Setup meldet Fehler ($($p.ExitCode))" }
+          if (-not (Test-Path (Join-Path $dir 'Elektron.exe'))) { throw 'Elektron.exe fehlt im Testordner' }
+          Write-Host 'Volt wurde installiert.'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: setup-fotos
+          path: |
+            ${{ runner.temp }}/fotos
+            dist/Volt-Setup.exe
