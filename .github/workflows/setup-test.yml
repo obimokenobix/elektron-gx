@@ -24,6 +24,7 @@ jobs:
           $dir = Join-Path $env:RUNNER_TEMP 'volt-test'
           $shots = Join-Path $env:RUNNER_TEMP 'fotos'
           $p = Start-Process -FilePath dist/Volt-Setup.exe -ArgumentList '--test-download','--auto','--test-dir',"`"$dir`"",'--shots',"`"$shots`"" -PassThru -RedirectStandardError (Join-Path $env:RUNNER_TEMP 'err.txt')
+          $null = $p.Handle
           if (-not $p.WaitForExit(1500000)) { Stop-Process -Id $p.Id -Force; throw 'Zeitüberschreitung' }
           Get-Content (Join-Path $env:RUNNER_TEMP 'err.txt') -ErrorAction SilentlyContinue
           Get-ChildItem $shots -ErrorAction SilentlyContinue | Select-Object Name, Length
@@ -31,6 +32,16 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "Setup meldet Fehler ($($p.ExitCode))" }
           if (-not (Test-Path (Join-Path $dir 'Elektron.exe'))) { throw 'Elektron.exe fehlt im Testordner' }
           Write-Host 'Volt wurde installiert.'
+      - name: Fotos ins Protokoll (Base64)
+        if: always()
+        shell: pwsh
+        run: |
+          Get-ChildItem (Join-Path $env:RUNNER_TEMP 'fotos') -Filter *.png -ErrorAction SilentlyContinue | ForEach-Object {
+            $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))
+            Write-Host "FOTO-BEGIN $($_.Name)"
+            for ($i = 0; $i -lt $b.Length; $i += 4000) { Write-Host ("FOTO " + $b.Substring($i, [Math]::Min(4000, $b.Length - $i))) }
+            Write-Host "FOTO-END"
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
