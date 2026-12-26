@@ -200,6 +200,9 @@ jobs:
             echo "::warning::Kein Android-Signierschlüssel als Secret – Vorschau-Schlüssel verwendet"
           fi
           echo "VOLT_KEYSTORE=$RUNNER_TEMP/volt.p12" >> "$GITHUB_ENV"
+      - name: HyperSearch X vom PC in die App übernehmen
+        if: steps.ver.outputs.exists == 'false'
+        run: node scripts/android-hyper.js
       - name: APK bauen
         if: steps.ver.outputs.exists == 'false'
         working-directory: android

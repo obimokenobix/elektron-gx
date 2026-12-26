@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:">
+  <title>GX Control</title>
+  <link rel="stylesheet" href="gx.css">
+</head>
+<body>
+  <header class="top">
+    <button class="back" id="back" type="button" aria-label="Zurück zum Browser">
+      <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <svg class="logo" viewBox="0 0 256 256" aria-hidden="true"><polygon points="128,10 230,69 230,187 128,246 26,187 26,69"/><path d="M148 33L74 143h46l-18 82 82-115h-46l20-77z"/></svg>
+    <h1>GX <b>Control</b></h1>
+  </header>
+
+  <main>
+    <div class="tiles">
+      <div class="tile"><small>Volt-App</small><b id="t-ram">–</b><span>Arbeitsspeicher</span></div>
+      <div class="tile"><small>Blockiert</small><b id="t-blocked">–</b><span>Werbung &amp; Tracker</span></div>
+      <div class="tile"><small>Schutz</small><b id="t-score">–</b><span id="t-score-sub">Sicherheits-Check</span></div>
+    </div>
+
+    <h3>Suche</h3>
+    <div class="card">
+      <h2>Suchmaschine</h2>
+      <p>HyperSearch X, DuckDuckGo, Brave Search und Startpage speichern keine Profile von dir. HyperSearch X rechnet sofort, zeigt Wissen aus Wikipedia und versteht Abkürzungen wie <b>!yt</b>.</p>
+      <div class="seg seg5" data-setting="searchEngine">
+        <button data-v="hyper">⚡ HyperSearch X</button><button data-v="google">Google</button><button data-v="duckduckgo">DuckDuckGo</button><button data-v="brave">Brave</button><button data-v="startpage">Startpage</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Übersicht in HyperSearch X</h2>
+      <p>Zeigt oben auf der Suchseite die passende Erklärung aus Wikipedia. Ohne KI, ohne Konto, kostenlos.</p>
+      <div class="seg" data-setting="overviewMode"><button data-v="web">An</button><button data-v="off">Aus</button></div>
+    </div>
+
+    <h3>Schutz</h3>
+    <div class="card seccheck">
+      <div class="row">
+        <div><h2>Sicherheits-Check</h2><p id="sec-sum">–</p></div>
+        <b class="score" id="sec-score">–</b>
+      </div>
+      <div class="bar"><i id="sec-bar"></i></div>
+      <button class="btn" id="sec-all" type="button" hidden>Alles einschalten</button>
+    </div>
+    <div class="card">
+      <div class="row">
+        <div><h2>Werbeblocker</h2><p>Blockiert Werbung und Tracker auf allen Seiten. Seiten laden schneller und brauchen weniger Daten. <span class="info" id="ads-info"></span></p></div>
+        <label class="switch"><input type="checkbox" data-setting="adblock"><i></i></label>
+      </div>
+    </div>
+    <div class="card">
+      <div class="row">
+        <div><h2>Phishing- und Malware-Schutz</h2><p>Warnt vor Betrugsseiten und Seiten mit Schadsoftware – mit öffentlichen Sperrlisten, die auf deinem Handy geprüft werden. <span class="info" id="lists-info"></span></p></div>
+        <label class="switch"><input type="checkbox" data-setting="phishingProtect"><i></i></label>
+      </div>
+      <div class="row sub">
+        <div><h2>Listen auch über mobile Daten laden</h2><p>Die Phishing-Liste ist groß (rund 10 MB). Sonst lädt Volt sie nur im WLAN.</p></div>
+        <label class="switch"><input type="checkbox" data-setting="listsOnMobileData"><i></i></label>
+      </div>
+      <button class="btn" id="lists-now" type="button">Listen jetzt aktualisieren</button>
+    </div>
+    <div class="card">
+      <div class="row">
+        <div><h2>Nur HTTPS</h2><p>Volt öffnet Seiten nur verschlüsselt. Links mit http:// werden automatisch auf https:// umgestellt.</p></div>
+        <label class="switch locked"><input type="checkbox" checked disabled><i></i></label>
+      </div>
+    </div>
+    <div class="card">
+      <div class="row">
+        <div><h2>Drittanbieter-Cookies blockieren</h2><p>Fremde Seiten können dich nicht über Cookies von Seite zu Seite verfolgen.</p></div>
+        <label class="switch"><input type="checkbox" data-setting="blockThirdPartyCookies"><i></i></label>
+      </div>
+    </div>
+    <div class="card">
+      <div class="row">
+        <div><h2>Pop-ups blockieren</h2><p>Seiten dürfen keine Fenster von selbst öffnen.</p></div>
+        <label class="switch"><input type="checkbox" data-setting="popupBlock"><i></i></label>
+      </div>
+    </div>
+    <div class="card">
+      <div class="row">
+        <div><h2>Beim Schließen Daten löschen</h2><p>Cookies, Anmeldungen, Zwischenspeicher und Verlauf werden gelöscht, wenn du Volt schließt. Lesezeichen bleiben.</p></div>
+        <label class="switch"><input type="checkbox" data-setting="clearOnExit"><i></i></label>
+      </div>
+    </div>
+
+    <h3>Akku &amp; Daten</h3>
+    <div class="card">
+      <div class="row">
+        <div><h2>Im Hintergrund einfrieren</h2><p>Ist Volt nicht im Vordergrund, laufen Seiten nicht weiter – das spart Akku. Musik aus dem Browser stoppt dann.</p></div>
+        <label class="switch"><input type="checkbox" data-setting="freezeInBackground"><i></i></label>
+      </div>
+    </div>
+    <div class="card">
+      <div class="row">
+        <div><h2>Datensparmodus</h2><p>Bilder werden nicht geladen. Spart viel mobiles Datenvolumen.</p></div>
+        <label class="switch"><input type="checkbox" data-setting="saveData"><i></i></label>
+      </div>
+    </div>
+
+    <h3>Design</h3>
+    <div class="card">
+      <h2>Akzentfarbe</h2>
+      <div class="swatches" id="swatches"></div>
+    </div>
+    <div class="card">
+      <div class="row">
+        <div><h2>Webseiten dunkel</h2><p>Helle Webseiten werden dunkel angezeigt.</p></div>
+        <label class="switch"><input type="checkbox" data-setting="darkPages"><i></i></label>
+      </div>
+    </div>
+    <div class="card">
+      <div class="row">
+        <div><h2>Desktop-Ansicht</h2><p>Seiten so laden wie am PC.</p></div>
+        <label class="switch"><input type="checkbox" data-setting="desktopMode"><i></i></label>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Textgröße</h2>
+      <div class="seg" data-setting="textZoom"><button data-v="85">Klein</button><button data-v="100">Normal</button><button data-v="115">Groß</button><button data-v="130">Sehr groß</button></div>
+    </div>
+
+    <h3>Startseite</h3>
+    <div class="card">
+      <h2>Beim Start öffnen</h2>
+      <div class="seg" data-setting="homePage"><button data-v="engine">Suchmaschine</button><button data-v="custom">Eigene Adresse</button></div>
+      <label class="field" id="home-field" hidden>
+        <span>Adresse (mit https://)</span>
+        <span class="field-row"><input id="home-url" type="url" inputmode="url" placeholder="https://…" spellcheck="false" autocomplete="off"><button class="btn small" id="home-save" type="button">Speichern</button></span>
+      </label>
+    </div>
+
+    <h3>Volt Sync</h3>
+    <div class="card">
+      <div class="row">
+        <div><h2>Lesezeichen und Tabs abgleichen</h2><p id="sync-text">Mit Volt für Windows – über eine verschlüsselte Datei in deinem Google-Drive- oder OneDrive-Ordner.</p></div>
+        <span class="pill" id="sync-pill">Aus</span>
+      </div>
+      <div class="buttons">
+        <button class="btn" id="sync-setup" type="button">Einrichten</button>
+        <button class="btn" id="sync-now" type="button" hidden>Jetzt abgleichen</button>
+        <button class="btn ghost" id="sync-off" type="button" hidden>Trennen</button>
+      </div>
+    </div>
+
+    <h3>Daten</h3>
+    <div class="card">
+      <h2>Browserdaten löschen</h2>
+      <p>Lesezeichen und Einstellungen bleiben erhalten.</p>
+      <div class="buttons">
+        <button class="btn" data-action="clearHistory" type="button">Verlauf</button>
+        <button class="btn" data-action="clearCookies" type="button">Cookies &amp; Anmeldungen</button>
+        <button class="btn" data-action="clearCache" type="button">Zwischenspeicher</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="row">
+        <div><h2>Standardbrowser</h2><p>Links aus anderen Apps immer mit Volt öffnen.</p></div>
+        <button class="btn small" data-action="defaultBrowser" type="button">Festlegen …</button>
+      </div>
+    </div>
+
+    <p class="about" id="about"></p>
+  </main>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="gx.js"></script>
+</body>
+</html>

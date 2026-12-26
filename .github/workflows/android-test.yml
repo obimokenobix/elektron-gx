@@ -1,0 +1,47 @@
+# Baut Volt für Android, führt die Tests aus und macht im Android-Emulator Bildschirmfotos
+# (Browser, GX Control, HyperSearch X). Die Fotos stehen als Base64 im Protokoll.
+name: Android testen
+
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', 'scripts/android-*', 'start/search.*', 'start/internal.*', 'hyper.js', '.github/workflows/android-test.yml']
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.11.1' }
+      - name: HyperSearch X vom PC übernehmen
+        run: node scripts/android-hyper.js
+      - name: Tests und Test-APK bauen
+        working-directory: android
+        run: gradle testDebugUnitTest assembleDebug -PvoltVersion=$(node -p "require('../package.json').version") --no-daemon
+      - name: KVM für den Emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Im Emulator starten und fotografieren
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: ./scripts/android-shots.sh
+      - name: Fotos ins Protokoll (Base64)
+        if: always()
+        run: |
+          for f in shots/*.png; do
+            [ -f "$f" ] || continue
+            echo "FOTO-BEGIN $(basename $f)"
+            base64 -w 4000 "$f" | sed 's/^/FOTO /'
+            echo "FOTO-END"
+          done

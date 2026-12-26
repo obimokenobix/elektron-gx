@@ -1,0 +1,107 @@
+/* HyperSearch X – Suchseite von Volt */
+.hsx { width: min(1100px, 100% - 32px); }
+.hsx-top { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin-bottom: 10px; }
+.hsx-brand { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; font-weight: 800; font-size: 19px; white-space: nowrap; }
+.hsx-brand svg { width: 30px; height: 30px; }
+.hsx-brand circle { fill: var(--card); stroke: var(--accent); stroke-width: 2; }
+.hsx-brand path { fill: var(--accent); }
+.hsx-brand b { color: var(--accent); }
+.hsx-form { flex: 1; min-width: 260px; display: flex; gap: 8px; align-items: center; height: 48px; padding: 0 6px 0 18px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 24px; }
+.hsx-form:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.hsx-form input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--text); font: inherit; font-size: 16px; }
+.hsx-form .btn { border-radius: 18px; }
+.hsx-meta { display: flex; gap: 16px; flex-wrap: wrap; color: var(--text-3); font-size: 12px; margin: 0 4px 18px; }
+.hsx-meta .ok { color: #4ade80; }
+#speed b { color: #4ade80; font-weight: 600; }
+.hsx-calc { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px 20px; margin-bottom: 16px; }
+.hsx-calc small { display: block; color: var(--text-3); font-size: 13px; }
+.hsx-calc strong { display: block; font-size: 36px; line-height: 1.2; color: var(--accent); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.hsx-web { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 18px; color: var(--text-2); font-size: 13px; }
+#web { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip { display: inline-flex; align-items: center; height: 32px; padding: 0 14px; border-radius: 16px; border: 1px solid var(--line);
+  background: var(--card); color: var(--text-2); text-decoration: none; font-size: 13px; cursor: pointer; }
+.chip:hover { color: var(--text); border-color: var(--text-3); }
+.chip.def { border-color: var(--accent); color: var(--text); }
+.chip.def::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-right: 8px; }
+.hsx-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 26px; align-items: start; }
+@media (max-width: 860px) { .hsx-grid { grid-template-columns: 1fr; } }
+.hsx-head { display: flex; justify-content: space-between; color: var(--text-3); font-size: 12px; margin: 0 2px 6px; }
+.hit { padding: 12px 2px; border-bottom: 1px solid var(--line); }
+.hit a { color: var(--text); text-decoration: none; font-size: 17px; font-weight: 600; }
+.hit a:hover { color: var(--accent); text-decoration: underline; }
+.hit .u { color: #4ade80; font-size: 12px; margin: 2px 0 4px; overflow-wrap: anywhere; }
+.hit p { margin: 0; color: var(--text-2); font-size: 14px; }
+.hit mark { background: none; color: var(--text); font-weight: 700; }
+.hsx-card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.hsx-card img { display: block; width: 100%; max-height: 220px; object-fit: cover; background: var(--card-2); }
+.hsx-card .in { padding: 14px 18px 18px; }
+.hsx-card h2 { margin: 0 0 2px; font-size: 21px; line-height: 1.25; }
+.hsx-card .d { color: var(--text-3); font-size: 13px; margin-bottom: 8px; }
+.hsx-card p { margin: 0 0 12px; color: var(--text-2); font-size: 14px; }
+.hsx-card a { color: var(--accent); }
+.hsx-home { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px 22px; }
+.hsx-home h2 { margin: 0 0 8px; font-size: 18px; }
+.hsx-home ul { margin: 0; padding-left: 20px; color: var(--text-2); line-height: 1.9; }
+.hsx-home code { background: var(--card-2); border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; color: var(--text); }
+
+/* KI-Übersicht */
+.hsx-ai { position: relative; background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 10%, var(--card)), var(--card) 55%);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 18px; padding: 16px 20px; margin-bottom: 18px; }
+.hsx-ai-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; }
+.hsx-ai-title { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; }
+.hsx-ai-title svg { width: 18px; height: 18px; fill: var(--accent); }
+.hsx-ai-by { color: var(--text-3); font-size: 12px; }
+.hsx-ai-body { color: var(--text); font-size: 15px; line-height: 1.6; min-height: 24px; }
+.hsx-ai-body p { margin: 0 0 8px; }
+.hsx-ai-body ul { margin: 4px 0 8px; padding-left: 20px; }
+.hsx-ai-body li { margin: 2px 0; }
+.hsx-ai-body .cite { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; margin: 0 1px; border-radius: 9px;
+  background: var(--card-2); border: 1px solid var(--line); color: var(--text-2); font-size: 11px; text-decoration: none; vertical-align: 1px; }
+.hsx-ai-body .cite:hover { border-color: var(--accent); color: var(--text); }
+.hsx-ai-body.loading::after { content: ""; display: inline-block; width: 8px; height: 16px; margin-left: 2px; background: var(--accent); vertical-align: -2px; animation: hsx-blink 1s steps(2) infinite; }
+.hsx-ai-body .wait { color: var(--text-3); }
+.hsx-ai-body .err { color: #ff6b70; }
+@keyframes hsx-blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .hsx-ai-body.loading::after { animation: none; } }
+.hsx-ai-src { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.hsx-ai-src a { display: inline-flex; align-items: center; gap: 6px; max-width: 260px; height: 28px; padding: 0 10px; border-radius: 14px; border: 1px solid var(--line);
+  background: var(--card-2); color: var(--text-2); font-size: 12px; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hsx-ai-src a b { color: var(--accent); }
+.hsx-ai-src a:hover { color: var(--text); border-color: var(--text-3); }
+.hsx-ai-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; color: var(--text-3); font-size: 12px; }
+
+/* Übersicht im Stil der Wikipedia-Karte */
+.hsx-ai { background: var(--card); border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line)); }
+.hsx-ai-head { margin-bottom: 2px; }
+.hsx-ai-title { font-size: 12px; font-weight: 600; color: var(--text-3); }
+.hsx-ai-title svg { width: 14px; height: 14px; }
+.hsx-ai-h { margin: 0 0 2px; font-size: 24px; line-height: 1.25; font-weight: 800; color: var(--text); }
+.hsx-ai-subt { color: var(--text-3); font-size: 14px; margin-bottom: 10px; }
+.hsx-ai-body p { margin: 0; color: var(--text-2); font-size: 15px; line-height: 1.6; }
+.hsx-ai-src:empty { display: none; }
+.hsx-ai-foot { margin-top: 12px; }
+
+/* 4.3: keine Karte mehr rechts – Treffer in einer Spalte */
+.hsx-grid { grid-template-columns: minmax(0, 1fr); max-width: 760px; }
+
+/* Web-Treffer aus dem eigenen Index */
+#webres { margin-bottom: 22px; }
+
+/* Web-Treffer (echte Webseiten) */
+#live { margin-bottom: 22px; }
+.hit.official { border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line)); border-radius: 14px; padding: 12px 14px; margin: 4px 0 8px;
+  background: color-mix(in srgb, var(--accent) 6%, var(--card)); }
+.hsx-badge { display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 9px; margin-bottom: 6px; border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); font-size: 11px; font-weight: 700; }
+.hit .u img { width: 14px; height: 14px; border-radius: 3px; vertical-align: -2px; margin-right: 6px; }
+.hsx-note { color: var(--text-3); font-size: 13px; padding: 10px 2px; }
+.hsx-note a { color: var(--accent); }
+.hsx-wiki-head { margin-top: 4px; }
+.hsx-more { margin: 10px 2px 0; height: 32px; padding: 0 14px; border-radius: 16px; border: 1px solid var(--line); background: var(--card);
+  color: var(--text-2); font: inherit; font-size: 13px; cursor: pointer; }
+.hsx-more:hover { color: var(--text); border-color: var(--text-3); }
+.hsx-skel { height: 64px; border-radius: 12px; margin: 8px 0; background: linear-gradient(90deg, var(--card), var(--card-2), var(--card)); background-size: 200% 100%;
+  animation: hsx-skel 1.2s linear infinite; }
+@keyframes hsx-skel { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .hsx-skel { animation: none; } }

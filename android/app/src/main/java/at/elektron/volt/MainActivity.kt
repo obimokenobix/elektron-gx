@@ -6,6 +6,8 @@ import android.app.AlertDialog
 import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -28,6 +30,8 @@ import android.webkit.CookieManager
 import android.webkit.URLUtil
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebStorage
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -56,7 +60,13 @@ class MainActivity : Activity() {
     private val pickSync = 41
     private var pendingSyncPassword: String? = null
 
-    private val accent = Color.parseColor("#FF2D55")
+    private var accent = Color.parseColor("#FF2B4E")
+    private val gxCode = 42
+    private var mobileUa: String? = null
+    // Für Anfragen im Hintergrund-Thread (shouldInterceptRequest)
+    @Volatile private var protectOn = true
+    @Volatile private var adblockOn = true
+    private var openingGx = false
     private val bg = Color.parseColor("#0B0B10")
     private val card = Color.parseColor("#17171F")
     private val fg = Color.parseColor("#EDEDF2")
@@ -91,9 +101,10 @@ class MainActivity : Activity() {
         }
         bar.addView(address, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         bar.addView(iconButton(android.R.drawable.ic_popup_sync, "Neu laden") { web.reload() })
+        bar.addView(iconButton(R.drawable.ic_gear, "GX Control (Einstellungen)") { openGx() })
         bar.addView(iconButton(android.R.drawable.ic_menu_more, "Menü") { showMenu(it) })
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 100; progressTintList = android.content.res.ColorStateList.valueOf(accent); visibility = View.GONE
+            max = 100; progressTintList = ColorStateList.valueOf(accent); visibility = View.GONE
         }
         web = WebView(this)
         root.addView(bar)
@@ -111,15 +122,30 @@ class MainActivity : Activity() {
             displayZoomControls = false
             setSupportMultipleWindows(false)
         }
-        CookieManager.getInstance().setAcceptThirdPartyCookies(web, false)
+        mobileUa = web.settings.userAgentString
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
                 val u = req.url
-                if (u.scheme == "http" || u.scheme == "https") return false
+                // Nur HTTPS: http-Links automatisch verschlüsselt öffnen
+                if (u.scheme == "http") { view.loadUrl("https://" + u.toString().substring(7)); return true }
+                if (u.scheme == "https") return false
                 try { startActivity(Intent(Intent.ACTION_VIEW, u)) } catch (_: Exception) {}
                 return true
             }
-            override fun onPageFinished(view: WebView, url: String) { if (!address.hasFocus()) address.setText(url) }
+            override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? {
+                AssetServer.handle(this@MainActivity, req)?.let { return it }
+                val u = req.url
+                if (u.scheme != "https" && u.scheme != "http") return null
+                val host = u.host ?: return null
+                if (req.isForMainFrame) {
+                    if (!protectOn) return null
+                    val kind = Shield.verdict(host) ?: return null
+                    return AssetServer.blockPage(kind, u.toString(), host, VoltSettings.home(this@MainActivity), VoltSettings.str(this@MainActivity, "accent"))
+                }
+                if (adblockOn && Shield.isAd(host)) { Shield.countBlocked(); return AssetServer.empty() }
+                return null
+            }
+            override fun onPageFinished(view: WebView, url: String) { if (!address.hasFocus()) address.setText(displayUrl(url)) }
         }
         web.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, p: Int) {
@@ -140,19 +166,97 @@ class MainActivity : Activity() {
             } catch (e: Exception) { toast("Download nicht möglich") }
         }
 
-        val start = intent?.data?.toString() ?: savedInstanceState?.getString("url") ?: prefs.getString("last", null) ?: HOME
+        applySettings()
+        Shield.load(this)
+        Shield.refresh(this)
+        val start = intent?.data?.toString()?.let { https(it) } ?: savedInstanceState?.getString("url") ?: prefs.getString("last", null) ?: VoltSettings.home(this)
         web.loadUrl(start)
         if (prefs.getString("syncUri", null) != null) syncNow(quiet = true)
+        // Nur in Test-Versionen (debug): GX Control direkt öffnen, für Bildschirmfotos im Emulator
+        if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0 && intent?.getStringExtra("open") == "gx") openGx()
+    }
+
+    // ------------------------------------------------------------ GX Control
+    private fun openGx() {
+        openingGx = true   // nicht einfrieren: pauseTimers() gilt für alle WebViews, auch GX Control
+        @Suppress("DEPRECATION")
+        startActivityForResult(Intent(this, SettingsActivity::class.java), gxCode)
+    }
+
+    private fun https(u: String) = if (u.startsWith("http://")) "https://" + u.substring(7) else u
+
+    /** Adressleiste: bei HyperSearch X nur den Suchbegriff zeigen */
+    private fun displayUrl(url: String): String {
+        if (url.startsWith(AssetServer.ORIGIN + "/hyper/")) return Uri.parse(url).getQueryParameter("q") ?: ""
+        return url
+    }
+
+    /** Einstellungen aus GX Control auf den Browser anwenden */
+    private fun applySettings() {
+        val s = web.settings
+        val c = this
+        accent = try { Color.parseColor(VoltSettings.str(c, "accent")) } catch (_: Exception) { accent }
+        progress.progressTintList = ColorStateList.valueOf(accent)
+        protectOn = VoltSettings.bool(c, "phishingProtect")
+        adblockOn = VoltSettings.bool(c, "adblock")
+        s.javaScriptCanOpenWindowsAutomatically = !VoltSettings.bool(c, "popupBlock")
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, !VoltSettings.bool(c, "blockThirdPartyCookies"))
+        val save = VoltSettings.bool(c, "saveData")
+        s.loadsImagesAutomatically = !save
+        s.blockNetworkImage = save
+        s.textZoom = VoltSettings.str(c, "textZoom").toIntOrNull() ?: 100
+        if (Build.VERSION.SDK_INT >= 33) s.isAlgorithmicDarkeningAllowed = VoltSettings.bool(c, "darkPages")
+        else if (Build.VERSION.SDK_INT >= 29) {
+            @Suppress("DEPRECATION")
+            s.forceDark = if (VoltSettings.bool(c, "darkPages")) WebSettings.FORCE_DARK_ON else WebSettings.FORCE_DARK_OFF
+        }
+        val desktop = VoltSettings.bool(c, "desktopMode")
+        val base = mobileUa ?: s.userAgentString
+        val ua = if (desktop) base.replace(Regex("\\(Linux; Android[^)]*\\)"), "(X11; Linux x86_64)").replace(" Mobile", "") else base
+        if (s.userAgentString != ua) {
+            s.userAgentString = ua
+            s.useWideViewPort = true
+            s.loadWithOverviewMode = desktop
+            if (web.url != null) web.reload()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        openingGx = false
+        web.resumeTimers()
+        web.onResume()
+        applySettings()
+        if (prefs.getBoolean("pendingClearHistory", false)) {
+            web.clearHistory()
+            prefs.edit().remove("pendingClearHistory").apply()
+        }
+    }
+
+    override fun onDestroy() {
+        if (isFinishing && VoltSettings.bool(this, "clearOnExit")) {
+            CookieManager.getInstance().removeAllCookies(null)
+            CookieManager.getInstance().flush()
+            WebStorage.getInstance().deleteAllData()
+            web.clearCache(true)
+            web.clearHistory()
+            prefs.edit().remove("last").apply()
+        }
+        web.destroy()
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        intent.data?.let { web.loadUrl(it.toString()) }
+        intent.data?.let { web.loadUrl(https(it.toString())) }
     }
 
     override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); out.putString("url", web.url) }
     override fun onPause() {
         super.onPause()
+        Shield.saveCount(this)
+        // Im Hintergrund einfrieren (spart Akku)
+        if (!openingGx && VoltSettings.bool(this, "freezeInBackground")) { web.onPause(); web.pauseTimers() }
         web.url?.let { prefs.edit().putString("last", it).apply() }
         if (prefs.getString("syncUri", null) != null) syncNow(quiet = true)
     }
@@ -161,13 +265,7 @@ class MainActivity : Activity() {
     override fun onBackPressed() { if (web.canGoBack()) web.goBack() else super.onBackPressed() }
 
     private fun go(input: String) {
-        val t = input.trim()
-        if (t.isEmpty()) return
-        val url = when {
-            t.startsWith("http://") || t.startsWith("https://") -> t
-            !t.contains(' ') && t.contains('.') -> "https://$t"
-            else -> "https://duckduckgo.com/?q=" + Uri.encode(t)
-        }
+        val url = VoltSettings.resolve(this, input) ?: return
         web.loadUrl(url)
         address.clearFocus()
         (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(address.windowToken, 0)
@@ -175,6 +273,7 @@ class MainActivity : Activity() {
 
     private fun showMenu(anchor: View) {
         val m = PopupMenu(this, anchor)
+        m.menu.add(0, 10, 0, "GX Control")
         m.menu.add(0, 1, 0, "Zurück")
         m.menu.add(0, 2, 0, "Vor")
         m.menu.add(0, 3, 0, "Seite als Lesezeichen speichern")
@@ -193,7 +292,8 @@ class MainActivity : Activity() {
                 5 -> showOtherTabs()
                 6 -> if (prefs.getString("syncUri", null) == null) setupSync() else syncNow(quiet = false)
                 7 -> { prefs.edit().remove("syncUri").remove("syncPw").apply(); toast("Volt Sync getrennt") }
-                8 -> web.loadUrl(HOME)
+                8 -> web.loadUrl(VoltSettings.home(this))
+                10 -> openGx()
                 9 -> AlertDialog.Builder(this).setTitle("Volt für Android ${versionName()}")
                     .setMessage("Der Browser von Elektron.\n\nVolt Sync gleicht Lesezeichen und Tabs mit Volt für Windows ab – über eine verschlüsselte Datei in deinem Google-Drive- oder OneDrive-Ordner.\n\nCopyright © 2026 Elektron. Alle Rechte vorbehalten.")
                     .setPositiveButton("OK", null).show()
@@ -286,6 +386,14 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == gxCode) {
+            applySettings()
+            when (data?.getStringExtra("action")) {
+                "syncSetup" -> setupSync()
+                "syncNow" -> syncNow(quiet = false)
+            }
+            return
+        }
         if (requestCode != pickSync || resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         val pw = pendingSyncPassword ?: return
@@ -368,5 +476,4 @@ class MainActivity : Activity() {
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
     private fun versionName(): String = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (_: Exception) { "" }
 
-    companion object { const val HOME = "https://duckduckgo.com/" }
 }
