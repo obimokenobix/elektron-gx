@@ -45,6 +45,13 @@
 - **Willkommensseite beim ersten Start** mit empfohlenen Erweiterungen (Malwarebytes Browser Guard, Bitwarden, optional Avast) zum Ankreuzen
 - **Automatische Updates** über GitHub Releases; als Standardbrowser auswählbar
 
+**Neu: Volt für Android mit GX Control**
+
+- **GX Control** (Zahnrad oben in der App, `android/app/src/main/assets/gx`): Einstellungen im Stil von GX Control am PC – Suchmaschine (HyperSearch X, Google, DuckDuckGo, Brave, Startpage), Sicherheits-Check, Werbeblocker, Phishing- und Malware-Schutz, Drittanbieter-Cookies, Pop-ups, Daten beim Schließen löschen, Im Hintergrund einfrieren, Datensparmodus, Akzentfarbe, Webseiten dunkel, Desktop-Ansicht, Textgröße, Startseite, Volt Sync und Browserdaten löschen
+- **HyperSearch X auf dem Handy**: dieselbe Suchseite wie am PC (`scripts/android-hyper.js` übernimmt sie beim Bauen); die Daten von Wikipedia, Wikidata und DuckDuckGo holt die App selbst (`AssetServer.kt`)
+- **Schutzlisten** (`Shield.kt`, `Blocklist.kt`): Werbeliste, Phishing- und Malware-Listen wie am PC, kompakt als Hash-Tabelle (rund 3 MB für 400 000 Domains), Warnseite mit „Trotzdem öffnen“
+- Workflow `android-test.yml`: baut die App, führt die Tests aus und macht Bildschirmfotos im Android-Emulator
+
 **Neu in 4.8.0 – Schneller Start und Wächter**
 
 - **Schneller:** Die Startseite wartet nicht mehr auf Website-Symbole, der nächste neue Tab ist schon vorbereitet, die Oberfläche zeichnet nur noch bei echten Änderungen neu, Verlauf und Lesezeichen werden im Hintergrund gespeichert, Verbindungen entstehen schon beim Tippen

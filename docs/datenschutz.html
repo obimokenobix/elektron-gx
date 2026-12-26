@@ -67,6 +67,16 @@
     </table>
     <p>Die Suche selbst läuft über Google; dafür gilt die <a href="https://policies.google.com/privacy">Datenschutzerklärung von Google</a>.</p>
 
+    <h2>Volt für Android</h2>
+    <p>Die Handy-App speichert Lesezeichen, Einstellungen und die zuletzt geöffnete Seite nur auf deinem Handy. Das Sync-Passwort wird mit dem Android-Schlüsselspeicher verschlüsselt. Volt Sync nutzt nur die Datei in deinem eigenen Cloud-Ordner, keinen Server von Elektron. Die App baut diese Verbindungen selbst auf:</p>
+    <table>
+      <tr><th>Zweck</th><th>Anbieter</th><th>Was übertragen wird</th></tr>
+      <tr><td>Werbeblocker-Liste (abschaltbar)</td><td>pgl.yoyo.org (Peter Lowe, Großbritannien)</td><td>Abruf der Liste höchstens einmal am Tag</td></tr>
+      <tr><td>Phishing- und Malware-Schutz (abschaltbar)</td><td>phish.co.za und GitHub (Phishing.Database), GitLab (malware-filter)</td><td>Abruf der Sperrlisten höchstens einmal am Tag, die große Phishing-Liste nur im WLAN (außer du erlaubst mobile Daten). Welche Seiten du besuchst, wird nur auf deinem Handy geprüft.</td></tr>
+      <tr><td>Suche</td><td>Die gewählte Suchmaschine – standardmäßig DuckDuckGo, wahlweise HyperSearch X, Google, Brave Search oder Startpage</td><td>Was du in die Adressleiste tippst</td></tr>
+      <tr><td>HyperSearch X (wenn du es als Suche wählst)</td><td>Wikipedia, Wikidata (Wikimedia Foundation) und DuckDuckGo, USA</td><td>Dein Suchbegriff, ohne Cookies. Rechnungen und Abkürzungen wie „!yt“ werden nur auf deinem Handy ausgewertet.</td></tr>
+    </table>
+
     <h2>Tracking- und Fingerprint-Schutz</h2>
     <p>Volt blockiert standardmäßig Cookies von fremden Webseiten (Drittanbieter-Cookies), entfernt Tracking-Anhänge aus Links, überspringt Umleitungs-Tracker, versteckt deine lokale IP-Adresse vor WebRTC, sendet das „Nicht verkaufen“-Signal Global Privacy Control und verändert Merkmale, mit denen Webseiten deinen PC wiedererkennen könnten (Canvas, Audio, Grafikkarten-Name, Anzahl der CPU-Kerne). Das alles passiert nur auf deinem PC, kann in GX Control abgeschaltet und über das Schild in der Adressleiste pro Seite angepasst werden. Cookies werden auf deinem PC verschlüsselt gespeichert. Die Werbe-Schnittstellen von Chromium (Topics, Interessengruppen, Attribution Reporting) sind abgeschaltet. Die Warnung vor gefälschten Adressen (Doppelgänger) prüft nur auf deinem PC. Heruntergeladene Dateien werden für Windows als „aus dem Internet“ markiert, damit Windows SmartScreen sie beim Öffnen prüfen kann.</p>
 
