@@ -586,8 +586,13 @@ function initVpn() {
         allWebContents().forEach(applyWebRtcPolicy);
       }
       pushState();
+      // VPN-Seite mit der Erde auf dem Laufenden halten
+      for (const wc of internalPages('elektron://start/vpn')) wc.send('internal:vpn-status', vpnPageState());
     }
   });
+}
+function vpnPageState() {
+  return { ...vpn.status(), killSwitch: !!settings.vpnKillSwitch, countries: vpn.LOCATIONS.map(([c, n]) => [c, n]) };
 }
 // Vor dem ersten Tab: war das VPN zuletzt an, geht bis zur Verbindung nichts über die echte IP ins Netz
 async function resumeVpn() {
@@ -2523,7 +2528,8 @@ ipcMain.on('ui:cmd', (e, name, ...args) => {
     case 'secureAll': secureAll(); break;
     case 'addressFocus': warmConnection(engine().url); break;
     case 'pwSave': savePendingPassword(String(args[0] || '')); break;
-    case 'vpnMenu': showVpnMenu(); break;
+    case 'vpnMenu': openInternal('vpn'); break;
+    case 'vpnQuickMenu': showVpnMenu(); break;   // Erde zum Auswählen (start/vpn.html)
     case 'syncConnect': syncConnect(args[0]); break;
     case 'syncNow': runSync(false); break;
     case 'syncTabs': runSync(true); showSyncTabsMenu(); break;
@@ -3328,6 +3334,9 @@ ipcMain.handle('internal', async (e, name, ...args) => {
       if (h) allowHttp.add(h);
       return true;
     }
+    case 'vpn.state': return vpnPageState();
+    case 'vpn.connect': vpnSetLocation(String(args[0] || 'auto')); return vpnPageState();
+    case 'vpn.off': vpnToggle(false); return vpnPageState();
     case 'funkia.status': return funkia.status();
     case 'funkia.download': funkia.download(); return true;
     case 'funkia.cancel': funkia.cancelDownload(); return true;

@@ -45,6 +45,11 @@
 - **Willkommensseite beim ersten Start** mit empfohlenen Erweiterungen (Malwarebytes Browser Guard, Bitwarden, optional Avast) zum Ankreuzen
 - **Automatische Updates** über GitHub Releases; als Standardbrowser auswählbar
 
+**Neu in 4.8.2 – VPN mit Erde**
+
+- **VPN-Erde** (`start/vpn.html`, Knopf „VPN“ oben): drehbare Erde mit einem Punkt pro Land – leuchtende Punkte sind die 30 Länder mit Tor-Ausgängen. Antippen → „Bestätigen“ → verbunden. Dazu „⚡ Schnellster Standort“, Länderliste und VPN ausschalten. Rechtsklick auf „VPN“ öffnet weiter das schnelle Menü
+- Karte aus Natural Earth (`start/vpn-world.js`, gemeinfrei), gezeichnet mit Canvas ohne zusätzliche Bibliothek
+
 **Neu: Volt für Android mit GX Control**
 
 - **GX Control** (Zahnrad oben in der App, `android/app/src/main/assets/gx`): Einstellungen im Stil von GX Control am PC – Suchmaschine (HyperSearch X, Google, DuckDuckGo, Brave, Startpage), Sicherheits-Check, Werbeblocker, Phishing- und Malware-Schutz, Drittanbieter-Cookies, Pop-ups, Daten beim Schließen löschen, Im Hintergrund einfrieren, Datensparmodus, Akzentfarbe, Webseiten dunkel, Desktop-Ansicht, Textgröße, Startseite, Volt Sync und Browserdaten löschen

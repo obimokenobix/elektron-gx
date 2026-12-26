@@ -163,6 +163,7 @@ $('#zoom').addEventListener('click', () => gx.cmd('zoomReset'));
 $('#menu').addEventListener('click', () => gx.cmd('menu'));
 $('#gaming').addEventListener('click', () => gx.cmd('gamingMode'));
 $('#vpn').addEventListener('click', () => gx.cmd('vpnMenu'));
+$('#vpn').addEventListener('contextmenu', (e) => { e.preventDefault(); gx.cmd('vpnQuickMenu'); }); // Rechtsklick: schnelles Menü wie bisher
 $('#pw-btn').addEventListener('click', () => gx.cmd('openInternal', 'passwords'));
 $('#pip').addEventListener('click', () => gx.cmd('pip'));
 $('#float').addEventListener('click', () => gx.cmd('float'));

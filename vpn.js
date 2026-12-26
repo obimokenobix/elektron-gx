@@ -16,13 +16,20 @@ const path = require('path');
 const net = require('net');
 
 // Länder für die Standortwahl: Code → Name (Tor nutzt ISO-Ländercodes)
+// Nur Länder mit genug Tor-Ausgängen – sonst käme keine Verbindung zustande (StrictNodes).
 const LOCATIONS = [
   ['auto', 'Schnellster Standort'],
   ['at', 'Österreich'], ['de', 'Deutschland'], ['ch', 'Schweiz'], ['nl', 'Niederlande'],
   ['fr', 'Frankreich'], ['se', 'Schweden'], ['fi', 'Finnland'], ['gb', 'Großbritannien'],
-  ['us', 'USA'], ['ca', 'Kanada'], ['jp', 'Japan'], ['sg', 'Singapur']
+  ['us', 'USA'], ['ca', 'Kanada'], ['jp', 'Japan'], ['sg', 'Singapur'],
+  ['lu', 'Luxemburg'], ['no', 'Norwegen'], ['dk', 'Dänemark'], ['is', 'Island'], ['pl', 'Polen'],
+  ['cz', 'Tschechien'], ['sk', 'Slowakei'], ['ro', 'Rumänien'], ['bg', 'Bulgarien'], ['md', 'Moldau'],
+  ['es', 'Spanien'], ['it', 'Italien'], ['be', 'Belgien'], ['lt', 'Litauen'], ['lv', 'Lettland'],
+  ['ua', 'Ukraine'], ['au', 'Australien'], ['hk', 'Hongkong']
 ];
-const FLAGS = { at: '🇦🇹', de: '🇩🇪', ch: '🇨🇭', nl: '🇳🇱', fr: '🇫🇷', se: '🇸🇪', fi: '🇫🇮', gb: '🇬🇧', us: '🇺🇸', ca: '🇨🇦', jp: '🇯🇵', sg: '🇸🇬', auto: '⚡' };
+// Flagge aus dem Ländercode (Regional-Indicator-Zeichen)
+const flagOf = (c) => String.fromCodePoint(...[...c.toUpperCase()].map(ch => 0x1F1E6 + ch.charCodeAt(0) - 65));
+const FLAGS = Object.fromEntries(LOCATIONS.map(([c]) => [c, c === 'auto' ? '⚡' : flagOf(c)]));
 
 let proc = null;
 let state = { status: 'off', percent: 0, location: 'auto', port: 0, error: '' };

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'">
+  <title>Volt VPN</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="internal.css">
+  <link rel="stylesheet" href="vpn.css">
+</head>
+<body>
+  <div class="vpn">
+    <header class="vpn-head">
+      <h1><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c3 3 3 16 0 19M12 2.5c-3 3-3 16 0 19"/></svg> Volt <b>VPN</b></h1>
+      <div class="status" id="status" role="status" aria-live="polite">
+        <i class="dot"></i><span id="status-text">Nicht verbunden</span>
+      </div>
+    </header>
+
+    <div class="stage">
+      <canvas id="globe" aria-label="Erde: Tippe auf einen leuchtenden Punkt, um dieses Land zu wählen"></canvas>
+      <div class="hint" id="hint">Erde drehen · auf einen leuchtenden Punkt tippen</div>
+      <div class="bubble" id="bubble" hidden></div>
+
+      <div class="sheet" id="sheet" hidden role="dialog" aria-labelledby="sheet-name">
+        <span class="flag" id="sheet-flag"></span>
+        <div class="sheet-text">
+          <b id="sheet-name"></b>
+          <small id="sheet-sub">Kostenlos über das Tor-Netzwerk</small>
+        </div>
+        <div class="sheet-btns">
+          <button class="btn" id="sheet-cancel" type="button">Abbrechen</button>
+          <button class="btn primary" id="sheet-ok" type="button">Bestätigen</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="bar">
+      <div class="progress" id="progress" hidden><i id="progress-bar"></i></div>
+      <div class="bar-btns">
+        <button class="btn fast" id="fast" type="button">⚡ Schnellster Standort</button>
+        <button class="btn danger" id="off" type="button" hidden>VPN ausschalten</button>
+      </div>
+    </div>
+
+    <div class="group-title">Alle Länder</div>
+    <div class="chips" id="chips"></div>
+
+    <p class="note">Volt VPN ist kostenlos und braucht kein Konto: Deine Verbindung läuft verschlüsselt über drei Stationen im Tor-Netzwerk, Webseiten sehen eine Adresse im gewählten Land. Tor ist langsamer als normales Surfen und manche Seiten sperren Tor. <span id="kill"></span></p>
+  </div>
+  <script src="internal.js"></script>
+  <script src="vpn-world.js"></script>
+  <script src="vpn.js"></script>
+</body>
+</html>

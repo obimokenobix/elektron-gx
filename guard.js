@@ -37,6 +37,7 @@ const PAGE_COMMANDS = {
   'welcome.html': ['welcome.'],
   'design.html': ['design.'],
   'funkia.html': ['funkia.'],
+  'vpn.html': ['vpn.'],
   'reader.html': ['reader.'],
   'sprachen.html': ['lang.'],
   'studio.html': ['studio.', 'flows.', 'look.'],
