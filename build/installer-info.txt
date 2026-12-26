@@ -9,8 +9,9 @@ Elektron hat keine Konten, sammelt keine Nutzungsdaten und zeigt keine Werbung.
 Verlauf, Lesezeichen und Einstellungen bleiben auf deinem PC.
 
 Der Browser verbindet sich mit diesen Diensten:
-- GitHub: Updates und Schutzlisten (Werbeblocker, Phishing- und Malware-Listen)
-- abuse.ch (URLhaus): Liste von Schadsoftware-Seiten
+- GitHub: Updates und Schutzlisten (Werbeblocker, Ersatz-Liste gegen Phishing)
+- phish.co.za (Phishing.Database): Liste von Betrugsseiten
+- GitLab (malware-filter, Daten von URLhaus): Liste von Schadsoftware-Seiten
 - Quad9: sicheres DNS (DNS über HTTPS)
 - Die gewählte Suchmaschine (Standard: DuckDuckGo): Suche und Suchvorschläge
 - Chrome Web Store (Google): nur wenn du Erweiterungen installierst

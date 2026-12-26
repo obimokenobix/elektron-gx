@@ -61,7 +61,7 @@ async function confirmInstall(details) {
   const r = await dialog.showMessageBox(host.win(), {
     type: 'question',
     buttons: ['Hinzufügen', 'Abbrechen'],
-    defaultId: 0, cancelId: 1,
+    defaultId: 1, cancelId: 1,
     title: 'Erweiterung hinzufügen',
     message: `„${name}“ zu Elektron hinzufügen?`,
     detail: perms.length ? 'Die Erweiterung kann:\n• ' + perms.join('\n• ') : 'Die Erweiterung braucht keine besonderen Berechtigungen.',

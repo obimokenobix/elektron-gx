@@ -61,11 +61,13 @@ async function tryIcon(url) {
 }
 
 async function load(host) {
+  const started = Date.now();
   const tries = [];
   if (pageIcons.has(host)) tries.push(pageIcons.get(host));
   tries.push(`https://${host}/favicon.ico`, `https://www.${host}/favicon.ico`);
   for (const u of tries) { const r = await tryIcon(u); if (r) return r; }
   // Startseite lesen und <link rel="icon"> suchen
+  if (Date.now() - started > 6000) return null; // Seite antwortet nicht – nicht noch länger warten
   const html = await get(`https://${host}/`);
   if (html) {
     const text = html.slice(0, 300000).toString('utf8');
@@ -120,6 +122,30 @@ async function response(reqUrl) {
   return new Response(r.buf, { headers: { 'content-type': r.type, 'cache-control': 'max-age=86400' } });
 }
 
+/** Symbol eines offenen Tabs laden – über dieselbe Sitzung wie der Tab (VPN, privat), nie an ihr vorbei */
+const tabIcons = new Map(); // Sitzung + Adresse -> Versprechen
+async function tabIcon(url, doFetch, scope) {
+  if (!/^https?:\/\//i.test(url) || url.length > 4000) return new Response('', { status: 404 });
+  const key = scope + '|' + url;
+  let job = tabIcons.get(key);
+  if (!job) {
+    job = (async () => {
+      const res = await doFetch(url, { credentials: 'omit', signal: AbortSignal.timeout(8000) });
+      if (!res.ok || Number(res.headers.get('content-length') || 0) > MAX_BYTES * 4) return null;
+      const buf = Buffer.from(await res.arrayBuffer());
+      const type = buf.length <= MAX_BYTES * 4 ? sniff(buf) : null;
+      return type ? { buf, type } : null;
+    })().catch(() => null);
+    tabIcons.set(key, job);
+    if (tabIcons.size > 300) tabIcons.delete(tabIcons.keys().next().value);
+    job.then((r) => { if (!r) setTimeout(() => tabIcons.delete(key), 30000).unref(); });
+  }
+  const r = await job;
+  return r ? new Response(r.buf, { headers: { 'content-type': r.type, 'cache-control': 'max-age=3600', 'x-content-type-options': 'nosniff' } }) : new Response('', { status: 404 });
+}
+/** Symbole privater Tabs vergessen */
+function forgetScope(scope) { for (const k of [...tabIcons.keys()]) if (k.startsWith(scope + '|')) tabIcons.delete(k); }
+
 /** Eine geöffnete Seite hat ihr Symbol gemeldet – merken für später */
 function remember(pageUrl, iconUrl) {
   try {
@@ -132,4 +158,4 @@ function remember(pageUrl, iconUrl) {
   } catch {}
 }
 
-module.exports = { init, response, remember, favicon };
+module.exports = { init, tabIcon, forgetScope, response, remember, favicon };

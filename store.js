@@ -7,18 +7,46 @@ const fs = require('fs');
 const path = require('path');
 
 class JsonFile {
-  constructor(file, fallback) {
+  constructor(file, fallback, backup = false) {
     this.file = file;
+    this.backup = backup; // nur Lesezeichen – vom Verlauf soll nach dem Löschen keine Kopie übrig bleiben
     this.timer = null;
-    try { this.data = JSON.parse(fs.readFileSync(file, 'utf8')); }
-    catch { this.data = fallback; }
+    this.writing = false;
+    this.data = fallback;
+    // Normale Datei, sonst die letzte gute Kopie (Stromausfall, Absturz beim Schreiben)
+    for (const f of backup ? [file, file + '.bak'] : [file]) {
+      try {
+        const d = JSON.parse(fs.readFileSync(f, 'utf8'));
+        if (d && typeof d === 'object') { this.data = d; break; }
+      } catch (e) {
+        if (backup && f === file && e.code !== 'ENOENT') { try { fs.copyFileSync(file, file + '.defekt'); } catch {} }
+      }
+    }
   }
   save(delay = 600) {
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.flush(), delay);
+    this.timer = setTimeout(() => this.flushAsync(), delay);
   }
+  // Im laufenden Betrieb im Hintergrund schreiben – die Oberfläche wartet nie auf die Festplatte
+  async flushAsync() {
+    if (this.writing) { this.save(300); return; }
+    this.writing = true;
+    this.closed = false;
+    const tmp = this.file + '.neu';
+    try {
+      await fs.promises.mkdir(path.dirname(this.file), { recursive: true });
+      await fs.promises.writeFile(tmp, JSON.stringify(this.data));
+      if (this.closed) return; // beim Beenden wurde schon ein neuerer Stand gespeichert
+      if (this.backup) await fs.promises.copyFile(this.file, this.file + '.bak').catch(() => {});
+      if (this.closed) return;
+      await fs.promises.rename(tmp, this.file);
+    } catch (e) { console.warn('Speichern fehlgeschlagen:', this.file, e.message); }
+    finally { this.writing = false; }
+  }
+  /** Sofort und vollständig speichern (beim Beenden) */
   flush() {
     clearTimeout(this.timer);
+    if (this.writing) this.closed = true;
     try {
       fs.mkdirSync(path.dirname(this.file), { recursive: true });
       const tmp = this.file + '.tmp';
@@ -29,10 +57,15 @@ class JsonFile {
 }
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-const norm = (u) => String(u || '').replace(/#.*$/, '').replace(/\/$/, '');
+const norm = (u) => {
+  u = String(u || '');
+  const h = u.indexOf('#');
+  if (h >= 0) u = u.slice(0, h);
+  return u.endsWith('/') ? u.slice(0, -1) : u;
+};
 
 function createStore(dir) {
-  const bm = new JsonFile(path.join(dir, 'bookmarks.json'), { items: [] });
+  const bm = new JsonFile(path.join(dir, 'bookmarks.json'), { items: [] }, true);
   const hist = new JsonFile(path.join(dir, 'history.json'), { items: [] });
   const dl = new JsonFile(path.join(dir, 'downloads.json'), { items: [] });
   if (!Array.isArray(bm.data.items)) bm.data = { items: [] };
@@ -42,10 +75,31 @@ function createStore(dir) {
 
   const MAX_HISTORY = 20000;
 
+  // Schnelles Nachschlagen statt Durchsuchen aller Lesezeichen (wird bei jeder Änderung der Oberfläche gebraucht)
+  let bmIndex = null, bmItems = null, bmCount = -1;
+  const bookmarkIndex = () => {
+    if (!bmIndex || bmItems !== bm.data.items || bmCount !== bm.data.items.length) {
+      bmIndex = new Map();
+      for (const b of bm.data.items) { const k = norm(b.url); if (!bmIndex.has(k)) bmIndex.set(k, b); }
+      bmItems = bm.data.items; bmCount = bmItems.length;
+    }
+    return bmIndex;
+  };
+  // Kleingeschriebene Texte für die Vorschläge nur einmal berechnen
+  const lower = new WeakMap();
+  const lowered = (e) => {
+    let l = lower.get(e);
+    if (!l || l.url !== e.url || l.title !== e.title) {
+      l = { url: e.url, title: e.title, u: e.url.toLowerCase().replace(/^https?:\/\/(www\.)?/, ''), t: (e.title || '').toLowerCase() };
+      lower.set(e, l);
+    }
+    return l;
+  };
+
   const store = {
     // ---------------------------------------------------------- Lesezeichen
     bookmarks: () => bm.data.items,
-    findBookmark: (url) => bm.data.items.find(b => norm(b.url) === norm(url)),
+    findBookmark: (url) => bookmarkIndex().get(norm(url)),
     addBookmark(url, title) {
       const ex = store.findBookmark(url);
       if (ex) return ex;
@@ -59,6 +113,7 @@ function createStore(dir) {
       if (!b) return null;
       if (typeof patch.title === 'string') b.title = patch.title.slice(0, 200);
       if (typeof patch.url === 'string' && /^(https?|elektron|file):/i.test(patch.url)) b.url = patch.url;
+      bmIndex = null;
       bm.save();
       return b;
     },
@@ -160,23 +215,22 @@ function createStore(dir) {
         if (cur) { cur.score += score; if (kind === 'bookmark') cur.kind = 'bookmark'; }
         else map.set(k, { url, title, score, kind });
       };
-      const match = (url, title) => {
-        const u = url.toLowerCase().replace(/^https?:\/\/(www\.)?/, '');
-        const t = (title || '').toLowerCase();
+      const match = (e) => {
+        const { u, t } = lowered(e);
         if (u.startsWith(s)) return 3;
         if (t.startsWith(s)) return 2;
         if (u.includes(s) || t.includes(s)) return 1;
         return 0;
       };
       for (const b of bm.data.items) {
-        const m = match(b.url, b.title);
+        const m = match(b);
         if (m) add(b.url, b.title, 6 + m * 2, 'bookmark');
       }
       const now = Date.now();
       const items = hist.data.items;
       for (let i = items.length - 1; i >= Math.max(0, items.length - 6000); i--) {
         const h = items[i];
-        const m = match(h.url, h.title);
+        const m = match(h);
         if (!m) continue;
         const ageDays = (now - h.time) / 86400000;
         add(h.url, h.title, m + 1 / (1 + ageDays), 'history');

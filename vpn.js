@@ -29,6 +29,8 @@ let state = { status: 'off', percent: 0, location: 'auto', port: 0, error: '' };
 let onChange = () => {};
 let applyProxy = async () => {};
 let dataDir = '';
+let blockAll = false;  // Notausschalter: ohne VPN geht nichts ins Internet (statt heimlich über die echte IP)
+const NO_WAY_OUT = 'socks5://127.0.0.1:1'; // hier hört nie jemand zu – jede Verbindung scheitert sofort
 let gen = 0; // erhöht sich bei jedem Start/Stopp – alte Prozesse melden sich dann nicht mehr
 
 function init(opts) {
@@ -37,6 +39,14 @@ function init(opts) {
   applyProxy = opts.applyProxy || applyProxy;
 }
 
+/** Notausschalter an/aus. Gibt ein Versprechen zurück, das nach dem Umstellen erfüllt ist. */
+async function setBlock(on) {
+  blockAll = !!on;
+  if (state.status !== 'on') await applyProxy(blockAll ? NO_WAY_OUT : null);
+}
+/** Proxy, der gerade gelten muss (null = direkt) */
+function proxyRules() { return state.status === 'on' ? `socks5://127.0.0.1:${state.port}` : blockAll ? NO_WAY_OUT : null; }
+
 /** Pfad zu tor.exe: im Programmordner (resources/tor) oder für Tests über ELEKTRON_TOR. */
 function torPaths() {
   if (process.env.ELEKTRON_TOR) return { exe: process.env.ELEKTRON_TOR, geo: process.env.ELEKTRON_TOR_GEO || '' };
@@ -44,8 +54,15 @@ function torPaths() {
   const exe = path.join(base, 'tor', process.platform === 'win32' ? 'tor.exe' : 'tor');
   return { exe, geo: path.join(base, 'data') };
 }
+let found = { exe: '', at: 0, ok: false };
 function available() {
-  try { return fs.existsSync(torPaths().exe); } catch { return false; }
+  const { exe } = torPaths();
+  if (found.exe !== exe || Date.now() - found.at > 60000) {
+    let ok = false;
+    try { ok = fs.existsSync(exe); } catch {}
+    found = { exe, at: Date.now(), ok };
+  }
+  return found.ok;
 }
 
 function validLocation(code) { return LOCATIONS.some(([c]) => c === code) ? code : 'auto'; }
@@ -82,7 +99,7 @@ function set(patch) {
 }
 
 function status() {
-  return { ...state, available: available(), locationName: nameOf(state.location), flag: FLAGS[state.location] || '' };
+  return { ...state, blocking: blockAll && state.status !== 'on', available: available(), locationName: nameOf(state.location), flag: FLAGS[state.location] || '' };
 }
 function nameOf(code) { const l = LOCATIONS.find(([c]) => c === code); return l ? l[1] : code; }
 
@@ -94,6 +111,7 @@ async function start(location = state.location) {
   if (!fs.existsSync(exe)) { set({ status: 'error', error: 'Tor fehlt in dieser Installation', location }); return; }
   let port;
   try { port = await freePort(); } catch { set({ status: 'error', error: 'Kein freier Port', location }); return; }
+  if (my !== gen) return; // inzwischen anders entschieden
   fs.mkdirSync(path.join(dataDir, 'tor-daten'), { recursive: true });
   const rc = path.join(dataDir, 'torrc');
   fs.writeFileSync(rc, torrc(port, location, geo));
@@ -119,12 +137,18 @@ async function start(location = state.location) {
     }
     if (/\[err\]/i.test(chunk.toString())) set({ error: chunk.toString().split('[err]').pop().trim().slice(0, 160) });
   };
+  p.on('error', async () => {
+    if (my !== gen) return;
+    proc = null;
+    try { await applyProxy(blockAll ? NO_WAY_OUT : null); } catch {}
+    set({ status: 'error', error: 'Tor startet nicht' });
+  });
   p.stdout.on('data', onData);
   p.stderr.on('data', onData);
   p.on('exit', async (code) => {
     if (my !== gen) return;
     proc = null;
-    try { await applyProxy(null); } catch {}
+    try { await applyProxy(blockAll ? NO_WAY_OUT : null); } catch {}
     set({ status: state.status === 'off' ? 'off' : 'error', error: state.error || `Tor wurde beendet (${code})` });
   });
   // Nach 90 Sekunden ohne Verbindung aufgeben
@@ -140,11 +164,12 @@ async function stop(silent = false) {
   gen++;
   const p = proc;
   proc = null;
-  try { await applyProxy(null); } catch {}
+  state = { ...state, status: silent ? 'connecting' : 'off' };
+  try { await applyProxy(blockAll ? NO_WAY_OUT : null); } catch {}
   if (p) { try { p.kill(); } catch {} }
   if (!silent) set({ status: 'off', percent: 0, port: 0, error: '' });
 }
 
 function isOn() { return state.status === 'on'; }
 
-module.exports = { init, start, stop, status, isOn, available, LOCATIONS, FLAGS, validLocation, torrc, nameOf };
+module.exports = { init, setBlock, proxyRules, start, stop, status, isOn, available, LOCATIONS, FLAGS, validLocation, torrc, nameOf };

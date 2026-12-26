@@ -27,6 +27,7 @@ let dials = load();
 function render() {
   const wrap = $('#dials');
   wrap.replaceChildren();
+  const icons = [];
   dials.forEach((d, i) => {
     const a = document.createElement('a');
     a.className = 'dial';
@@ -35,7 +36,7 @@ function render() {
     ico.className = 'ico';
     const img = new Image();
     img.alt = '';
-    img.src = `favicon?host=${encodeURIComponent(host(d.url))}`;
+    icons.push([img, `favicon?host=${encodeURIComponent(host(d.url))}`]);
     img.onerror = () => { ico.textContent = (d.name[0] || '?').toUpperCase(); };
     ico.appendChild(img);
     const txt = document.createElement('span');
@@ -50,6 +51,9 @@ function render() {
     a.addEventListener('click', (e) => { if (document.body.classList.contains('editing')) e.preventDefault(); });
     wrap.appendChild(a);
   });
+  // Symbole erst danach holen – die Startseite ist sofort fertig, auch wenn eine Seite langsam antwortet
+  const go = () => setTimeout(() => icons.forEach(([img, src]) => { img.src = src; }), 0);
+  if (document.readyState === 'complete') go(); else window.addEventListener('load', go, { once: true });
 }
 
 $('#edit').addEventListener('click', () => {
@@ -164,6 +168,7 @@ if (api) {
 render();
 tick();
 setInterval(tick, 10000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); }); // vorbereiteter Tab: Uhr sofort richtig
 
 // Privater Tab: Hinweis anzeigen
 if (new URLSearchParams(location.search).get('private')) {

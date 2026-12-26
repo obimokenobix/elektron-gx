@@ -9,6 +9,7 @@
  *  - Anmelde-, Captcha- und Bezahldienste, die als eingebettetes Fenster laufen müssen
  */
 const { registrable } = require('./protect');
+const { Lru } = require('./guard');
 
 // Domains, die zur selben Firma gehören, gelten nicht als „fremd“ zueinander
 const FAMILIES = [
@@ -47,7 +48,14 @@ const ALWAYS_ALLOWED = new Set([
   'disqus.com'
 ]);
 
+// Dieselben Adressen kommen beim Laden einer Seite sehr oft vor (oberste Seite, gleiche Hosts) – Ergebnis merken
+const sites = new Lru(3000);
 function siteOf(url) {
+  const m = /^(?:https?|wss?):\/\/([a-z0-9.-]+)(?::\d+)?(?=[/?#]|$)/.exec(url || '');
+  if (m) return sites.get(m[1], (h) => registrable(h));
+  return siteOfSlow(url);
+}
+function siteOfSlow(url) {
   try {
     const u = new URL(url);
     if (u.protocol !== 'https:' && u.protocol !== 'http:' && u.protocol !== 'wss:' && u.protocol !== 'ws:') return null;

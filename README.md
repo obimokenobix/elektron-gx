@@ -45,6 +45,19 @@
 - **Willkommensseite beim ersten Start** mit empfohlenen Erweiterungen (Malwarebytes Browser Guard, Bitwarden, optional Avast) zum Ankreuzen
 - **Automatische Updates** über GitHub Releases; als Standardbrowser auswählbar
 
+**Neu in 4.8.0 – Schneller Start und Wächter**
+
+- **Schneller:** Die Startseite wartet nicht mehr auf Website-Symbole, der nächste neue Tab ist schon vorbereitet, die Oberfläche zeichnet nur noch bei echten Änderungen neu, Verlauf und Lesezeichen werden im Hintergrund gespeichert, Verbindungen entstehen schon beim Tippen
+- **Wächter** (`guard.js`): Webseiten können interne Seiten (Passwörter, Einstellungen) weder öffnen noch einbetten; jede interne Seite darf nur noch ihre eigenen Befehle benutzen
+- **Schutzlisten repariert:** Beide Quellen waren abgeschaltet, neue Installationen hatten deshalb keine Listen. Phishing kommt jetzt von phish.co.za (mit Reserve-Liste), Virenseiten über das Projekt malware-filter (Daten von URLhaus). Nach einem Fehler gibt es schneller einen neuen Versuch. Bekannte Virenseiten werden auch als Skript oder Verbindung blockiert
+- **VPN-Notausschalter:** Ohne VPN-Verbindung geht nichts über die echte IP – auch nicht beim Start, beim Standortwechsel oder wenn Tor abstürzt
+- **Popups nur nach Klick**, Popup-Fenster zeigen immer ihre Adresse und haben denselben Schutz wie Tabs
+- **Programme speichern** ohne dein Zutun nur nach Rückfrage; ungeprüfte Programme und laufende Virenscans werden vor dem Öffnen abgefangen
+- **Passwörter** werden nur nach einem echten Klick und nur in sichtbare Felder eingetragen
+- **Rechte:** Benachrichtigungen, Standort & Co. gelten erst nach deiner Zustimmung; private Tabs merken sich nichts; kein Zugriff auf USB-, HID- und serielle Geräte
+- **Updates nur über https**, Sicherungsdateien werden beim Wiederherstellen geprüft
+- **Werbeblocker** startet sofort mit den gespeicherten Listen und erneuert sie danach
+
 **Neu in 4.7.1 – Funkia KI, Volt Sync, Volt Store und Volt für Android**
 
 - **Volt Sync** (`sync.js`): Lesezeichen, Passwörter und offene Tabs zwischen PCs und Handy abgleichen – ohne Konto und ohne eigenen Server. Volt legt die verschlüsselte Datei `Volt-Sync.voltsync` in einen Ordner deiner Wahl (OneDrive, Google Drive …); AES-256-GCM, Schlüssel per PBKDF2-SHA256 (310 000 Runden) aus deinem Sync-Passwort. Gelöschte Lesezeichen/Passwörter werden mit abgeglichen, pro Eintrag gewinnt der neueste Stand. GX Control → Schutz → Volt Sync; „Tabs von anderen Geräten“ öffnet Tabs vom anderen PC oder Handy
@@ -224,6 +237,7 @@ Neue Chromium-Sicherheitsupdates kommen durch eine neuere Electron-Version: `npm
 - `store.js` – Lesezeichen, Verlauf, Downloads (JSON im Benutzerordner)
 - `extensions.js` – Chrome-Erweiterungen und Chrome Web Store
 - `installer.nsh` – Registrierung als Browser bei Windows
+- `guard.js` – Wächter: Regeln zwischen Webseiten und Browser (Test: `node test/guard.test.js`)
 - `hashscan.js` – zweiter Virenscanner (Malware Hash Registry, nur Fingerabdruck per DNS)
 - `hyper.js` – HyperSearch X: Rechner, Abkürzungen (!yt …), Wikipedia-Sprache
 - `preload-ui.js` – sichere Brücke zwischen Oberfläche und Hauptprozess

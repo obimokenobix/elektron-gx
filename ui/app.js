@@ -238,7 +238,7 @@ omnibox.addEventListener('submit', (e) => {
   suggestOpen = false;
   address.blur();
 });
-address.addEventListener('focus', () => setTimeout(() => address.select(), 0));
+address.addEventListener('focus', () => { setTimeout(() => address.select(), 0); gx.cmd('addressFocus'); });
 address.addEventListener('input', () => {
   typed = address.value;
   suggestOpen = !!typed.trim();
@@ -566,7 +566,7 @@ function renderProtect() {
   const checks = [
     ['Browser aktuell', !['ready', 'error'].includes(u.state), u.state === 'ready' ? 'Update bereit – Browser neu starten' : `Chromium ${state.versions.chrome}`],
     ['Werbe- und Tracker-Blocker', !!st.adblock],
-    ['Phishing- und Malware-Schutz', !!st.phishingProtect],
+    ['Phishing- und Malware-Schutz', !!st.phishingProtect && n > 0, st.phishingProtect && !(l.phishing && !l.phishing.partial) ? 'Liste wird noch geladen' : ''],
     ['Nur HTTPS', !!st.httpsOnly],
     ['Sicheres DNS', !!st.secureDns],
     ['Fremd-Cookies blockiert', !!st.blockThirdPartyCookies, p.cookiesBlocked ? `${p.cookiesBlocked.toLocaleString(document.documentElement.lang || 'de-AT')} Tracking-Cookies abgewehrt` : ''],
@@ -578,6 +578,8 @@ function renderProtect() {
     ['Warnung vor gefälschten Adressen', !!st.phishingProtect],
     ['Private Suchmaschine', st.searchEngine && st.searchEngine !== 'google', st.searchEngine === 'google' ? 'Google erstellt Profile – DuckDuckGo, Brave oder Startpage nicht' : ''],
     ['Downloads werden geprüft', !!st.scanDownloads && !!p.defender, p.defender ? '' : 'Windows Defender nicht gefunden'],
+    ['Popups nur nach Klick', !!st.popupBlock],
+    ['VPN-Notausschalter', !!st.vpnKillSwitch],
     ['Zweiter Virenscanner', !!st.cloudScan, 'Malware Hash Registry'],
     ['Programm gehärtet', !!p.hardened, p.hardened ? '' : 'nur in der installierten Version']
   ];
@@ -588,6 +590,7 @@ function renderProtect() {
   $('#sec-bar').style.width = pct + '%';
   $('#sec-bar').dataset.level = $('#sec-score').dataset.level;
   $('#sec-sum').textContent = ok === checks.length ? 'Alle Schutzfunktionen sind aktiv.' : `${ok} von ${checks.length} Schutzfunktionen aktiv.`;
+  $('#sec-all').hidden = ['adblock', 'phishingProtect', 'httpsOnly', 'secureDns', 'blockThirdPartyCookies', 'fingerprintProtect', 'cleanLinks', 'webrtcProtect', 'gpc', 'refererTrim', 'scanDownloads', 'cloudScan', 'popupBlock', 'vpnKillSwitch'].every(k => st[k]) && st.searchEngine !== 'google';
   $('#sec-list').replaceChildren(...checks.map(([name, on, note]) => {
     const li = document.createElement('li');
     li.className = on ? 'on' : 'off';
@@ -622,6 +625,7 @@ function renderUpdates() {
   const inp = $('#update-url');
   if (document.activeElement !== inp) inp.value = state.settings.updateUrl || '';
 }
+$('#sec-all').addEventListener('click', () => gx.cmd('secureAll'));
 $('#restart').addEventListener('click', () => gx.cmd('restart'));
 
 const sw = $('#swatches');

@@ -257,6 +257,7 @@
           <b id="sec-score" class="sec-score">–</b>
         </div>
         <div class="sec-bar"><i id="sec-bar"></i></div>
+        <button class="btn-small" id="sec-all" type="button" hidden>Alles einschalten</button>
         <ul id="sec-list" class="sec-list"></ul>
       </div>
       <div class="card">
@@ -350,6 +351,24 @@
         <div class="row">
           <div><h2>Links vorladen</h2><p>Baut die Verbindung schon auf, wenn die Maus auf einem Link liegt – schneller, aber die Seite sieht deine IP-Adresse schon vor dem Klick.</p></div>
           <label class="switch"><input type="checkbox" data-setting="preconnect"><i></i></label>
+        </div>
+      </div>
+      <div class="card">
+        <div class="row">
+          <div><h2>Popups nur nach Klick</h2><p>Webseiten dürfen neue Fenster nur öffnen, wenn du vorher geklickt oder getippt hast.</p></div>
+          <label class="switch"><input type="checkbox" data-setting="popupBlock"><i></i></label>
+        </div>
+      </div>
+      <div class="card">
+        <div class="row">
+          <div><h2>VPN-Notausschalter</h2><p>Bricht das VPN ab, sperrt Volt das Internet, bis es wieder steht. Deine echte IP-Adresse kommt so nie heraus.</p></div>
+          <label class="switch"><input type="checkbox" data-setting="vpnKillSwitch"><i></i></label>
+        </div>
+      </div>
+      <div class="card">
+        <div class="row">
+          <div><h2>Neue Tabs vorbereiten</h2><p>Der nächste neue Tab wird im Hintergrund geladen und ist sofort da. Pausiert beim Spielen, im Akkubetrieb und bei wenig Arbeitsspeicher.</p></div>
+          <label class="switch"><input type="checkbox" data-setting="fastTabs"><i></i></label>
         </div>
       </div>
       <div class="card">

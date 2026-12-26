@@ -159,10 +159,16 @@ function fpShield(seed) {
 }
 
 if (location.protocol === 'https:' || location.protocol === 'http:') {
+  // Echte Klicks melden – nur danach darf die Seite ein neues Fenster öffnen
+  window.addEventListener('pointerdown', (e) => { if (e.isTrusted) ipcRenderer.send('gesture'); }, { capture: true, passive: true });
   let cfg = null;
   try { cfg = ipcRenderer.sendSync('fp-config'); } catch {}
   if (cfg && cfg.on && typeof contextBridge.executeInMainWorld === 'function') {
     try { contextBridge.executeInMainWorld({ func: fpShield, args: [cfg.seed] }); } catch (e) { console.warn('fp', e && e.message); }
+  }
+  // Noch nicht entschiedene Rechte als „noch nicht gefragt“ zeigen – sonst fragen Seiten wie Discord gar nicht erst
+  if (cfg && cfg.undecided && cfg.undecided.length && typeof contextBridge.executeInMainWorld === 'function') {
+    try { contextBridge.executeInMainWorld({ func: askState, args: [cfg.undecided] }); } catch {}
   }
   // Global Privacy Control: Webseiten sehen „nicht verkaufen / weitergeben“
   if (cfg && cfg.gpc && typeof contextBridge.executeInMainWorld === 'function') {
@@ -184,6 +190,32 @@ if (location.protocol === 'https:' || location.protocol === 'http:') {
       if (href && /^https?:/.test(href) && href !== location.href) ipcRenderer.send('deamp', href);
     });
   }
+}
+
+function askState(list) {
+  const undecided = new Set(list);
+  const getter = (proto, name, make) => {
+    const d = proto && Object.getOwnPropertyDescriptor(proto, name);
+    if (d && d.get && d.configurable) Object.defineProperty(proto, name, { ...d, get: make(d.get) });
+  };
+  try {
+    if (window.Notification && undecided.has('notifications')) {
+      getter(Notification, 'permission', (get) => new Proxy(get, { apply: (t, self, a) => {
+        const v = Reflect.apply(t, self, a);
+        return v === 'denied' && undecided.has('notifications') ? 'default' : v;
+      } }));
+      const d = Object.getOwnPropertyDescriptor(Notification, 'requestPermission');
+      if (d && d.value) Object.defineProperty(Notification, 'requestPermission', { ...d, value: new Proxy(d.value, { apply: (t, self, a) => {
+        const p = Reflect.apply(t, self, a);
+        Promise.resolve(p).then(() => undecided.delete('notifications'), () => {});
+        return p;
+      } }) });
+    }
+    getter(window.PermissionStatus && PermissionStatus.prototype, 'state', (get) => new Proxy(get, { apply: (t, self, a) => {
+      const v = Reflect.apply(t, self, a);
+      return v === 'denied' && undecided.has(self.name) ? 'prompt' : v;
+    } }));
+  } catch {}
 }
 
 /*
@@ -233,6 +265,18 @@ function passwordHelper() {
 
   // Ausfüllen: erst beim Anklicken eines Anmeldefeldes
   const filled = new WeakSet();
+  // Nur wenn du selbst klickst oder tippst: Ein Skript auf der Seite kann ein Feld zwar anwählen, aber nicht echt anklicken
+  let lastInput = 0;
+  const real = (e) => { if (e.isTrusted) lastInput = Date.now(); };
+  document.addEventListener('pointerdown', real, true);
+  document.addEventListener('keydown', real, true);
+  const userActed = () => Date.now() - lastInput < 1500;
+  // Unsichtbare Fallen-Felder nie ausfüllen
+  const reallyVisible = (el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width < 8 || r.height < 8) return false;
+    return typeof el.checkVisibility !== 'function' || el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  };
   const nativeSet = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
   const setValue = (el, v) => {
     nativeSet.call(el, v);
@@ -242,7 +286,7 @@ function passwordHelper() {
   async function fill(target) {
     const scope = target.form || document;
     const pw = isPw(target) ? target : scope.querySelector('input[type="password"]');
-    if (!pw || filled.has(pw) || pw.value || /new-password/i.test(pw.autocomplete || '')) return;
+    if (!pw || !userActed() || !reallyVisible(target) || filled.has(pw) || pw.value || /new-password/i.test(pw.autocomplete || '')) return;
     const u = userFieldFor(pw);
     if (!isPw(target) && target !== u) return;     // nur Benutzername- oder Passwortfeld
     filled.add(pw);
@@ -253,8 +297,10 @@ function passwordHelper() {
     setValue(pw, c.password);
     lastSent = (c.username || '') + '\n' + c.password; // nicht erneut nach dem Speichern fragen
   }
-  document.addEventListener('focusin', (e) => {
+  const onField = (e) => {
     const t = e.target;
-    if (t && t.tagName === 'INPUT' && (isPw(t) || textLike(t))) fill(t);
-  }, true);
+    if (e.isTrusted && t && t.tagName === 'INPUT' && (isPw(t) || textLike(t))) fill(t);
+  };
+  document.addEventListener('focusin', onField, true);
+  document.addEventListener('click', onField, true); // Feld war schon ausgewählt (autofocus)
 }

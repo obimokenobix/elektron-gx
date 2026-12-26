@@ -24,11 +24,15 @@ let loaded = false;
 function init(dir, safeStorage) {
   file = path.join(dir, 'passwoerter.dat');
   safe = safeStorage;
+  usable = null;
   load();
 }
 
+let usable = null; // einmal festgestellt reicht – wird bei jedem Seitenrahmen gebraucht
 function available() {
-  try { return !!(safe && safe.isEncryptionAvailable()); } catch { return false; }
+  if (usable) return true;
+  try { usable = !!(safe && safe.isEncryptionAvailable()); } catch { usable = false; }
+  return usable;
 }
 
 function load() {

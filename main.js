@@ -26,6 +26,7 @@ try { app.setPath('userData', path.join(app.getPath('appData'), 'Elektron GX'));
 const { createStore } = require('./store');
 const extmod = require('./extensions');
 const protect = require('./protect');
+const guard = require('./guard');
 const hashscan = require('./hashscan');
 const hyper = require('./hyper');
 const privacy = require('./privacy');
@@ -118,6 +119,9 @@ const DEFAULTS = {
   syncFolder: '',
   syncDevice: '',          // zufällige Geräte-Kennung für die Tabs anderer Geräte
   vpnOn: false,            // VPN (Tor) beim Start wieder einschalten, wenn es zuletzt an war
+  vpnKillSwitch: true,     // Notausschalter: bricht das VPN ab, geht nichts mehr ins Internet (statt über die echte IP)
+  popupBlock: true,        // Fenster nur nach einem Klick
+  fastTabs: true,          // nächsten neuen Tab im Hintergrund vorbereiten
   vpnLocation: 'auto',     // VPN-Standort: auto oder Ländercode (at, de, us …)
   passwordManager: true,   // Passwort-Manager: Passwörter speichern und ausfüllen (verschlüsselt auf diesem PC)
   unlockFps: false,
@@ -216,11 +220,18 @@ settings.shieldGames = avolos.cleanCustomGames(settings.shieldGames);
 if (!avolos.ENERGY_MODES.includes(settings.energyMode)) settings.energyMode = 'auto';
 const bootSettings = { gpuProfile: settings.gpuProfile, unlockFps: settings.unlockFps, maxSecurity: settings.maxSecurity };
 let saveTimer = null;
+let lastSaved = '';
 
 function saveSettingsNow() {
   try {
     fs.mkdirSync(path.dirname(settingsFile()), { recursive: true });
-    fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2));
+    const data = JSON.stringify(settings, null, 2);
+    if (data === lastSaved) return;
+    // Erst vollständig schreiben, dann austauschen – ein Absturz kann die Einstellungen so nicht zerstören
+    const tmp = settingsFile() + '.tmp';
+    fs.writeFileSync(tmp, data);
+    fs.renameSync(tmp, settingsFile());
+    lastSaved = data;
   } catch (e) { console.warn('Einstellungen konnten nicht gespeichert werden:', e.message); }
 }
 function saveSettings() {
@@ -240,6 +251,11 @@ app.commandLine.appendSwitch('disable-features', [
   'BrowsingTopics', 'BrowsingTopicsDocumentAPI', 'InterestGroupStorage', 'Fledge', 'AdInterestGroupAPI',
   'PrivacySandboxAdsAPIsOverride', 'AttributionReportingCrossAppWeb', 'ConversionMeasurement', 'SharedStorageAPI',
   'InterestFeedContentSuggestions', 'MediaRouter', 'OptimizationHints'
+].join(','));
+app.commandLine.appendSwitch('disk-cache-size', String(1024 * 1024 * 1024)); // bis 1 GB Zwischenspeicher: schon besuchte Seiten laden schneller
+app.commandLine.appendSwitch('enable-features', [
+  'ParallelDownloading',                                    // große Downloads in mehreren Teilen gleichzeitig laden
+  ...(settings.maxSecurity ? ['StrictOriginIsolation'] : []) // Maximale Sicherheit: jede Adresse in einem eigenen Prozess
 ].join(','));
 if (settings.unlockFps) {
   app.commandLine.appendSwitch('disable-frame-rate-limit');
@@ -265,17 +281,52 @@ function setupUiProtocol() {
   session.defaultSession.protocol.handle('elektron-ui', async (req) => {
     const u = new URL(req.url);
     if (u.hostname !== 'app') return new Response('Nicht gefunden', { status: 404 });
-    const rel = decodeURIComponent(u.pathname);
+    let rel;
+    try { rel = decodeURIComponent(u.pathname); } catch { return new Response('', { status: 400 }); }
     if (rel === '/favicon') return favicons.response(req.url);
+    if (rel === '/tabicon') return tabIconResponse(u);
     const candidates = [path.normalize(path.join(UI_DIR, rel)), path.normalize(path.join(__dirname, rel))];
     for (const file of candidates) {
       if (!ROOTS.some(r => file.startsWith(r + path.sep))) continue;
-      try { return await net.fetch(pathToFileURL(file).toString()); } catch {}
+      const r = await ownFile(file);
+      if (r) return r;
     }
     return new Response('Nicht gefunden', { status: 404 });
   });
 }
 const uiUrl = (name) => 'elektron-ui://app/' + name;
+
+// Eigene Dateien (Oberfläche, Startseite) aus dem Arbeitsspeicher liefern – beim zweiten Mal ohne Festplatte
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml',
+  '.png': 'image/png', '.webp': 'image/webp', '.ico': 'image/x-icon', '.json': 'application/json; charset=utf-8', '.jpg': 'image/jpeg' };
+const ownFiles = new Map();
+async function ownFile(file) {
+  let f = ownFiles.get(file);
+  if (!f) {
+    const type = MIME[path.extname(file).toLowerCase()];
+    if (!type) return null;
+    try { f = { body: await fs.promises.readFile(file), type }; } catch { return null; }
+    ownFiles.set(file, f);
+  }
+  return new Response(f.body, { headers: {
+    'content-type': f.type,
+    'x-content-type-options': 'nosniff',
+    'referrer-policy': 'no-referrer',
+    // Eigene Seiten dürfen nirgends eingebettet werden (Schutz vor Klick-Fallen)
+    ...(f.type.startsWith('text/html') ? { 'content-security-policy': "frame-ancestors 'none'; object-src 'none'; base-uri 'none'", 'x-frame-options': 'DENY' } : {})
+  } });
+}
+// Symbol eines Tabs für die Tab-Leiste: über die Sitzung des Tabs laden, damit VPN und private Tabs dicht bleiben
+function tabIconResponse(u) {
+  const t = getTab(Number(u.searchParams.get('t')));
+  if (!t || !t.favicon) return new Response('', { status: 404 });
+  const ses = t.private ? privateSes : mainSes;
+  return favicons.tabIcon(t.favicon, (url, o) => ses.fetch(url, o), t.private ? 'privat' : 'normal');
+}
+function tabIconUrl(t) {
+  if (!t.favicon || /^data:image\//i.test(t.favicon)) return t.favicon;
+  return `tabicon?t=${t.id}&v=${encodeURIComponent(crypto.createHash('sha1').update(t.favicon).digest('hex').slice(0, 10))}`;
+}
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -361,9 +412,16 @@ function pushState() {
   stateQueued = true;
   setTimeout(() => {
     stateQueued = false;
-    if (uiView && alive(uiView.webContents)) uiView.webContents.send('state', snapshot());
+    if (!uiView || !alive(uiView.webContents)) return;
+    const snap = snapshot();
+    // Nichts geändert? Dann muss die Oberfläche auch nichts neu zeichnen
+    const sig = JSON.stringify(snap);
+    if (sig === lastState) return;
+    lastState = sig;
+    uiView.webContents.send('state', snap);
   }, 16);
 }
+let lastState = '';
 
 function toast(text, extra = {}) {
   if (extra && extra.action) extra = { ...extra, action: T(extra.action) };
@@ -375,7 +433,7 @@ function snapshot() {
   const wc = a && a.view && alive(a.view.webContents) ? a.view.webContents : null;
   return {
     tabs: tabs.map(t => ({
-      id: t.id, title: t.title, url: displayURL(t.url), favicon: t.favicon,
+      id: t.id, title: t.title, url: displayURL(t.url), favicon: tabIconUrl(t),
       loading: t.loading, audible: t.audible, muted: t.muted,
       frozen: t.frozen, discarded: t.discarded, crashed: t.crashed,
       floating: !!t.floating, split: inSplit(t.id), private: !!t.private
@@ -427,7 +485,8 @@ function snapshot() {
       gpuProfile: settings.gpuProfile, avolosRam: settings.avolosRam, refererTrim: settings.refererTrim,
       energyMode: settings.energyMode, gameShield: settings.gameShield, gameShieldNet: settings.gameShieldNet,
       shieldGames: avolos.cleanCustomGames(settings.shieldGames).join(', '),
-      passwordManager: settings.passwordManager
+      passwordManager: settings.passwordManager,
+      popupBlock: settings.popupBlock, fastTabs: settings.fastTabs, vpnKillSwitch: settings.vpnKillSwitch
     },
     passwords: { count: passwordsReady ? passwords.count() : 0, available: passwordsReady && passwords.available() },
     vpn: vpn.status(),
@@ -507,16 +566,21 @@ function initVpn() {
   vpn.init({
     dataDir: app.getPath('userData'),
     applyProxy: async (rules) => {
-      const sess = [mainSes, privateSes].filter(Boolean);
-      for (const ses of sess) {
+      if (rules) ensurePrivateSession(); // private Tabs sollen den Proxy schon haben, bevor der erste aufgeht
+      // auch die Sitzung der Oberfläche (Symbole, Schutzlisten)
+      const sess = [mainSes, privateSes, session.defaultSession].filter(Boolean);
+      await Promise.all(sess.map(async (ses) => {
         await ses.setProxy(rules ? { proxyRules: rules, proxyBypassRules: '<local>' } : { mode: 'direct' });
         try { await ses.closeAllConnections(); } catch {}
-      }
+      }));
     },
     onChange: (st) => {
       if (st.status !== vpnLast) {
-        if (st.status === 'on') toast('VPN verbunden – {0}'.replace('{0}', st.locationName), { kind: 'gaming' });
-        else if (st.status === 'error') toast('VPN: {0}'.replace('{0}', st.error || 'Fehler'));
+        if (st.status === 'on') { toast('VPN verbunden – {0}'.replace('{0}', st.locationName), { kind: 'gaming' }); retryBlockedTabs(); }
+        else if (st.status === 'error') {
+          if (st.blocking) toast('VPN unterbrochen – Internet gesperrt, damit deine echte IP geheim bleibt', { action: 'Ohne VPN weiter', cmd: 'vpnOff' });
+          else toast('VPN: {0}'.replace('{0}', st.error || 'Fehler'));
+        }
         else if (st.status === 'off' && vpnLast !== 'off') toast('VPN aus');
         vpnLast = st.status;
         allWebContents().forEach(applyWebRtcPolicy);
@@ -524,18 +588,37 @@ function initVpn() {
       pushState();
     }
   });
-  if (settings.vpnOn && vpn.available()) vpn.start(settings.vpnLocation);
+}
+// Vor dem ersten Tab: war das VPN zuletzt an, geht bis zur Verbindung nichts über die echte IP ins Netz
+async function resumeVpn() {
+  if (!settings.vpnOn || !vpn.available()) return;
+  if (settings.vpnKillSwitch) { try { await vpn.setBlock(true); } catch {} }
+  reloadAfterVpn();
+  vpn.start(settings.vpnLocation).catch(() => {});
+}
+// Seiten, die während des Verbindens nicht laden konnten, einmal neu laden
+let vpnReload = false;
+function reloadAfterVpn() { vpnReload = true; }
+function retryBlockedTabs() {
+  if (!vpnReload) return;
+  vpnReload = false;
+  for (const t of tabs) {
+    if (!t.view || !alive(t.view.webContents) || !/^https?:/i.test(t.failedUrl || '')) continue;
+    t.view.webContents.loadURL(t.failedUrl).catch(() => {});
+  }
 }
 function vpnToggle(on = !(vpn.status().status === 'on' || vpn.status().status === 'connecting')) {
   settings.vpnOn = on; saveSettings();
   if (on) {
     if (!vpn.available()) { toast('VPN ist in dieser Installation nicht enthalten – bitte Volt neu installieren'); settings.vpnOn = false; return; }
-    vpn.start(settings.vpnLocation);
-  } else vpn.stop();
+    const go = settings.vpnKillSwitch ? vpn.setBlock(true) : Promise.resolve();
+    reloadAfterVpn();
+    go.catch(() => {}).then(() => { if (settings.vpnOn) vpn.start(settings.vpnLocation); });
+  } else { vpn.setBlock(false).catch(() => {}).then(() => { if (!settings.vpnOn) vpn.stop(); }); }
 }
 function vpnSetLocation(code) {
   settings.vpnLocation = vpn.validLocation(code); saveSettings();
-  if (settings.vpnOn) vpn.start(settings.vpnLocation);
+  if (settings.vpnOn) { reloadAfterVpn(); vpn.start(settings.vpnLocation); }
   else vpnToggle(true);
 }
 // ------------------------------------------------------------------ Volt Sync
@@ -680,6 +763,7 @@ function allWebContents() {
   const list = [];
   for (const t of tabs) if (t.view && alive(t.view.webContents)) list.push(t.view.webContents);
   for (const v of panelViews.values()) if (alive(v.webContents)) list.push(v.webContents);
+  for (const wc of popups) if (alive(wc)) list.push(wc);
   return list;
 }
 
@@ -699,9 +783,40 @@ function newTabView(isPrivate = false) {
   });
 }
 
-function spawnView(tab) {
+// Vorbereiteter neuer Tab: Die Startseite ist schon fertig geladen, Strg+T zeigt sie sofort
+let warmView = null;
+let warmTimer = null;
+function warmAllowed() {
+  return settings.fastTabs && !quitting && win && !win.isDestroyed() && !gamingMode && !shield && !energyOn &&
+    os.totalmem() > 6e9 && !avolos.memoryPressure(os.freemem(), os.totalmem()) &&
+    !(settings.ramLimit.enabled && stats.ram > settings.ramLimit.mb * 0.8);
+}
+function scheduleWarm(ms = 1200) {
+  clearTimeout(warmTimer);
+  warmTimer = setTimeout(() => {
+    if (warmView || !warmAllowed()) return;
+    const v = newTabView(false);
+    warmView = v;
+    v.setVisible(false);
+    v.webContents.loadURL(HOME).catch(() => { if (warmView === v) dropWarm(); });
+  }, ms);
+}
+function dropWarm() {
+  const v = warmView;
+  warmView = null;
+  if (v) { try { if (alive(v.webContents)) v.webContents.close(); } catch {} }
+}
+function takeWarm() {
+  const v = warmView;
+  if (!v || !alive(v.webContents) || v.webContents.isLoading() || v.webContents.getURL() !== HOME) return null;
+  if (v.webContents.isCrashed()) { dropWarm(); return null; }
+  warmView = null;
+  return v;
+}
+
+function spawnView(tab, warm = null) {
   if (tab.private) ensurePrivateSession();
-  const view = newTabView(!!tab.private);
+  const view = warm || newTabView(!!tab.private);
   win.contentView.addChildView(view);
   tab.view = view;
   tab.discarded = false;
@@ -728,8 +843,11 @@ function createTab(url = HOME, opts = {}) {
   if (lazy && !activate) {
     tab.discarded = true;
   } else {
-    spawnView(tab);
-    tab.view.webContents.loadURL(url);
+    const warm = url === HOME && !isPrivate ? takeWarm() : null;
+    spawnView(tab, warm);
+    if (warm) { tab.title = warm.webContents.getTitle() || title; applyAccentToStart(warm.webContents); }
+    else tab.view.webContents.loadURL(url);
+    if (!isPrivate) scheduleWarm();
   }
   if (activate) activateTab(tab.id);
   else { layout(); pushState(); }
@@ -797,6 +915,7 @@ function closeTab(id) {
   if (tab.private && privateSes && !tabs.some(t => t.private)) {
     privateSes.clearStorageData().catch(() => {});
     privateSes.clearCache().catch(() => {});
+    favicons.forgetScope('privat');
   }
   if (!tabs.length) { createTab(HOME); return; }
   if (activeId === id || !getTab(activeId)) {
@@ -1051,7 +1170,7 @@ function layoutFloat(f) {
 function sendFloatInfo(f) {
   if (!f || !alive(f.bar.webContents)) return;
   f.bar.webContents.send('info', {
-    title: f.tab.title, favicon: f.tab.favicon, accent: accentNow(),
+    title: f.tab.title, favicon: tabIconUrl(f.tab), accent: accentNow(),
     opacity: Math.round(f.win.getOpacity() * 100), pinned: f.pinned
   });
   try { f.win.setTitle(f.tab.title || APP_NAME); } catch {}
@@ -1145,8 +1264,12 @@ function setUserFullscreen(on) {
 function wireWebContents(wc, tab) {
   // Schild-Zähler pro Seite zurücksetzen, sobald eine neue Seite geladen wird
   if (tab) wc.on('did-start-navigation', (d) => { if (d.isMainFrame && !d.isSameDocument) { tab.shieldAds = 0; tab.shieldCookies = 0; } });
+  protectWebContents(wc);
   wc.setWindowOpenHandler(({ url, disposition }) => {
-    if (isAdPopup(url, wc.getURL())) { countBlocked(); return { action: 'deny' }; }
+    const from = wc.getURL();
+    if (!guard.mayNavigate(from, url)) return { action: 'deny' };
+    if (isAdPopup(url, from)) { countBlocked(); return { action: 'deny' }; }
+    if (popupBlocked(wc, from)) { offerPopup(url, tab); return { action: 'deny' }; }
     if (disposition === 'new-window') {
       // echte Popups (z. B. Login-Fenster) behalten window.opener
       return {
@@ -1162,7 +1285,11 @@ function wireWebContents(wc, tab) {
   });
 
   try { wc.setWebRTCIPHandlingPolicy('default_public_interface_only'); } catch {}
-  wc.on('before-input-event', (e, input) => { if (handleShortcut(input)) e.preventDefault(); });
+  wc.on('did-create-window', (child) => wirePopup(child, tab));
+  wc.on('before-input-event', (e, input) => {
+    if (input.type === 'keyDown' && !input.isAutoRepeat) gestures.touch(wc.id);
+    if (handleShortcut(input)) e.preventDefault();
+  });
   wc.on('context-menu', (e, p) => showContextMenu(wc, p, tab));
   wc.on('dom-ready', () => injectYouTubeSkipper(wc));
   applyWebRtcPolicy(wc);
@@ -1205,6 +1332,7 @@ function wireWebContents(wc, tab) {
   wc.on('did-navigate', (e, url) => {
     if (/^https:/i.test(url)) upgraded.delete(wc.id);
     pendingBlock.delete(wc.id);
+    if (/^https?:/i.test(url)) tab.failedUrl = null;
     const prevUrl = tab.url;
     tab.url = url;
     if (siteKey(prevUrl) !== siteKey(url)) setTimeout(() => forgetIfUnused(prevUrl), 1500);
@@ -1227,6 +1355,7 @@ function wireWebContents(wc, tab) {
     if (!isMain) return;
     if (handleProtectedFailure(wc, code, url)) return;
     if (code === -3 || url.startsWith('elektron:')) return;
+    tab.failedUrl = url;
     const err = `elektron://start/error.html?u=${encodeURIComponent(url)}&c=${code}&d=${encodeURIComponent(desc)}`;
     wc.loadURL(err);
   });
@@ -1251,6 +1380,68 @@ function wireWebContents(wc, tab) {
   });
 }
 
+// ------------------------------------------------------------------ Wächter: interne Seiten, Popups, Klicks
+const gestures = new guard.Gestures();
+const popups = new Set(); // webContents echter Popup-Fenster (z. B. Anmelde-Fenster)
+// Die Seite meldet echte Klicks (preload-internal.js) – ohne Klick darf sie keine Fenster öffnen
+ipcMain.on('gesture', (e) => gestures.touch(e.sender.id));
+
+function protectWebContents(wc) {
+  const id = wc.id;
+  // Webseiten dürfen nicht auf Volts eigene Seiten oder Dateien des PCs wechseln – auch nicht in einem iframe
+  wc.on('will-frame-navigate', (d) => {
+    if (!/^(elektron|elektron-ui|file):/i.test(d.url)) return;
+    let from = '';
+    try { from = (d.initiator && d.initiator.url) || (d.frame && d.frame.url) || ''; } catch {}
+    // Im iframe hat eine eigene Seite nie etwas zu suchen
+    if (!d.isMainFrame || !guard.mayNavigate(from, d.url)) d.preventDefault();
+  });
+  wc.on('will-redirect', (d) => { if (/^(elektron|elektron-ui|file):/i.test(d.url)) d.preventDefault(); });
+  wc.once('destroyed', () => { gestures.forget(id); popups.delete(wc); });
+}
+function popupBlocked(wc, from) {
+  if (!settings.popupBlock || /^(elektron|chrome-extension):/i.test(from)) return false;
+  return !gestures.consume(wc.id);
+}
+let blockedPopup = null;
+function offerPopup(url, tab) {
+  countBlocked();
+  if (!guard.webLink(url)) return;
+  blockedPopup = { url, private: !!(tab && tab.private) };
+  toast('Popup blockiert: {0}'.replace('{0}', hostOf(url)), { action: 'Öffnen', cmd: 'openPopup' });
+}
+// Popup-Fenster bekommen denselben Schutz wie Tabs und zeigen immer, von welcher Seite sie stammen
+function wirePopup(child, tab) {
+  const wc = child.webContents;
+  popups.add(wc);
+  protectWebContents(wc);
+  applyWebRtcPolicy(wc);
+  const isPrivate = !!(tab && tab.private);
+  const title = () => {
+    if (child.isDestroyed() || !alive(wc)) return;
+    const url = displayURL(wc.getURL());
+    const mark = /^http:/i.test(url) && !protect.isLocalHost(hostOf(url)) ? '⚠ ' : '';
+    child.setTitle(`${mark}${hostOf(url) || APP_NAME} – ${wc.getTitle() || APP_NAME}`);
+  };
+  child.on('page-title-updated', (e) => { e.preventDefault(); title(); });
+  wc.on('did-navigate', (_e, url) => {
+    if (/^https:/i.test(url)) upgraded.delete(wc.id);
+    pendingBlock.delete(wc.id);
+    title();
+  });
+  wc.on('before-input-event', (_e, input) => { if (input.type === 'keyDown' && !input.isAutoRepeat) gestures.touch(wc.id); });
+  wc.on('did-fail-load', (_e, code, _desc, url, isMain) => { if (isMain) handleProtectedFailure(wc, code, url); });
+  // Weitere Fenster aus einem Popup nur als normaler Tab
+  wc.setWindowOpenHandler(({ url }) => {
+    if (!guard.webLink(url)) return { action: 'deny' };
+    if (isAdPopup(url, wc.getURL())) { countBlocked(); return { action: 'deny' }; }
+    if (popupBlocked(wc, wc.getURL())) { offerPopup(url, tab); return { action: 'deny' }; }
+    createTab(url, { private: isPrivate });
+    return { action: 'deny' };
+  });
+  title();
+}
+
 const BACKGROUNDS = ['neon', 'schlicht', 'nebel', 'galaxie', 'berge', 'aurora', 'wellen', 'eigenes'];
 const accentNow = () => (settings.style === 'normal' ? settings.accentNormal : settings.accent);
 function lookInfo() {
@@ -1262,10 +1453,18 @@ function applyAccentToStart(wc) {
 }
 function lookChanged() {
   for (const t of tabs) if (t.view && alive(t.view.webContents) && t.url.startsWith('elektron://start')) applyAccentToStart(t.view.webContents);
+  if (warmView && alive(warmView.webContents)) applyAccentToStart(warmView.webContents);
   for (const f of floatsByBar.values()) sendFloatInfo(f);
+  userBg = undefined;
   pushState();
 }
+let userBg; // Pfad des eigenen Hintergrunds – nicht bei jeder Änderung den Ordner durchsuchen
 function userBgFile() {
+  if (userBg !== undefined) return userBg;
+  userBg = findUserBg();
+  return userBg;
+}
+function findUserBg() {
   try {
     const f = fs.readdirSync(app.getPath('userData')).find(n => /^hintergrund\.(png|jpe?g|webp|gif)$/i.test(n));
     return f ? path.join(app.getPath('userData'), f) : null;
@@ -1283,6 +1482,7 @@ async function chooseBackground() {
   const old = userBgFile();
   if (old) try { fs.unlinkSync(old); } catch {}
   fs.copyFileSync(src, path.join(app.getPath('userData'), 'hintergrund' + path.extname(src).toLowerCase()));
+  userBg = undefined;
   settings.background = 'eigenes';
   settings.bgVersion = Date.now();
   saveSettings();
@@ -1308,7 +1508,7 @@ function showContextMenu(wc, p, tab) {
     t.push({ label: 'Zum Wörterbuch hinzufügen', click: () => wc.session.addWordToSpellCheckerDictionary(p.misspelledWord) },
       { type: 'separator' });
   }
-  if (p.linkURL) {
+  if (p.linkURL && guard.mayNavigate(wc.getURL(), p.linkURL)) {
     t.push(
       { label: 'Link in neuem Tab öffnen', click: () => createTab(p.linkURL, { activate: false, private: !!(tab && tab.private) }) },
       { label: 'Link in privatem Tab öffnen', click: () => createTab(p.linkURL, { private: true }) },
@@ -1317,9 +1517,9 @@ function showContextMenu(wc, p, tab) {
       { type: 'separator' }
     );
   }
-  if (p.mediaType === 'image' && p.srcURL) {
+  if (p.mediaType === 'image' && p.srcURL && (guard.webImage(p.srcURL) || p.srcURL.startsWith('blob:'))) {
     t.push(
-      { label: 'Bild in neuem Tab öffnen', click: () => createTab(p.srcURL, { activate: false }) },
+      { label: 'Bild in neuem Tab öffnen', enabled: guard.webImage(p.srcURL), click: () => createTab(p.srcURL, { activate: false }) },
       { label: 'Bild kopieren', click: () => wc.copyImageAt(p.x, p.y) },
       { label: 'Bild speichern …', click: () => wc.downloadURL(p.srcURL) },
       { type: 'separator' }
@@ -1537,7 +1737,8 @@ async function scanGames() {
     else if (game && shield) shield.misses = 0;
     else if (!game && shield && ++shield.misses >= 2) endShield(); // zweimal nicht gefunden = Spiel wirklich zu
   } catch {}
-  scheduleGameScan(shield ? 5000 : 8000);
+  // Spiele startet man außerhalb des Browsers: Solange Volt im Vordergrund ist, reicht seltenes Nachsehen
+  scheduleGameScan(shield ? 5000 : win && !win.isDestroyed() && win.isFocused() ? 30000 : 8000);
 }
 function startShield(game) {
   shield = { exe: game.exe, name: game.name, ownGaming: !gamingMode, paused: [], misses: 0 };
@@ -1580,8 +1781,12 @@ function resumeShieldDownloads(s = shield) {
 
 let hwTick = 0;
 let lastHw = null;
+let tickCount = 0;
 function tick() {
   if (!win || win.isDestroyed()) return;
+  // Minimiert oder während eines Spiels reicht ein Blick alle 5 Sekunden – spart CPU
+  if (++tickCount % 5 && (shield || win.isMinimized())) return;
+  if (warmView && !warmAllowed()) dropWarm();
   let metrics;
   try { metrics = app.getAppMetrics(); } catch { return; }
   const cores = os.cpus().length || 1;
@@ -1670,28 +1875,42 @@ async function initAdblock() {
     const { ElectronBlocker } = require('@ghostery/adblocker-electron');
     // Volle Listen: Werbung, Tracker, Störer (Cookie-Banner, Popups); alle 3 Tage frisch laden
     const cache = path.join(app.getPath('userData'), 'adblock-full.bin');
-    try {
-      if (Date.now() - fs.statSync(cache).mtimeMs > 3 * 24 * 3600 * 1000) fs.unlinkSync(cache);
-    } catch {}
-    blocker = await ElectronBlocker.fromPrebuiltFull(fetch, {
-      path: cache, read: fs.promises.readFile, write: fs.promises.writeFile
-    });
-    blocker.on('request-blocked', countBlocked);
-    blocker.on('request-redirected', countBlocked);
-    if (settings.adblock) enableAdblockAll();
-    pushState();
+    // Alte Listen sofort benutzen (kein ungeschützter Start) und danach im Hintergrund erneuern
+    let old = false;
+    try { old = Date.now() - fs.statSync(cache).mtimeMs > 3 * 24 * 3600 * 1000; } catch {}
+    const viaTabs = (url, o) => mainSes.fetch(url, o); // gleicher Weg wie die Tabs (VPN)
+    const write = async (file, data) => { await fs.promises.writeFile(file + '.tmp', data); await fs.promises.rename(file + '.tmp', file); };
+    const use = (b) => {
+      const was = blocker;
+      if (was) disableAdblockAll();
+      blocker = b;
+      blocker.on('request-blocked', countBlocked);
+      blocker.on('request-redirected', countBlocked);
+      if (settings.adblock) enableAdblockAll();
+      pushState();
+    };
+    use(await ElectronBlocker.fromPrebuiltFull(viaTabs, { path: cache, read: fs.promises.readFile, write }));
+    adblockRetry = 0;
+    perf('adblock-ready');
+    if (old) setTimeout(() => {
+      ElectronBlocker.fromPrebuiltFull(viaTabs, { path: cache, read: async () => { throw new Error('neu laden'); }, write }).then(use)
+        .catch((e) => console.warn('Werbeblocker-Listen:', e.message));
+    }, 20000);
   } catch (e) {
     blocker = null;
     console.warn('Werbeblocker konnte nicht geladen werden:', e.message);
+    // Kein Internet beim Start? Später noch einmal versuchen
+    setTimeout(() => { if (!blocker && settings.adblock) initAdblock(); }, Math.min(300000, 10000 * 2 ** adblockRetry++));
   }
 }
+let adblockRetry = 0;
 
 function tabByWcId(id) { return id ? tabs.find(t => t.view && !t.view.webContents.isDestroyed() && t.view.webContents.id === id) : null; }
 function countBlocked(request) {
   settings.blockedTotal++;
   const t = request && tabByWcId(request.tabId);
   if (t) t.shieldAds = (t.shieldAds || 0) + 1;
-  saveSettings();
+  // Der Zähler muss nicht bei jeder blockierten Anfrage auf die Festplatte (wird alle 30 Sekunden mitgespeichert)
 }
 
 // ------------------------------------------------------------------ Schutz pro Seite (Schild in der Adressleiste)
@@ -1885,6 +2104,11 @@ function requestFilter(ses) {
   return (details, cb) => {
     const type = details.resourceType;
     const url = details.url;
+    // Auch Skripte, Verbindungen und Dateien von bekannten Virenseiten stoppen – nicht nur ganze Seiten
+    if (type !== 'mainFrame' && type !== 'subFrame' && settings.phishingProtect && protect.check(url) === 'malware' && !allowDanger.has(hostOf(url))) {
+      countBlocked(details);
+      return cb({ cancel: true });
+    }
     if ((type === 'mainFrame' || type === 'subFrame') && /^https?:/i.test(url)) {
       const host = hostOf(url);
       if (settings.phishingProtect && !allowDanger.has(host)) {
@@ -1995,7 +2219,8 @@ function headersFilter(ses) {
 // ------------------------------------------------------------------ Sicheres DNS (DNS über HTTPS)
 function applyDns() {
   try {
-    if (settings.secureDns) app.configureHostResolver({ secureDnsMode: 'automatic', secureDnsServers: privacy.DOH_SERVERS });
+    // Maximale Sicherheit: nur noch verschlüsselt, ohne Rückfall auf das normale DNS
+    if (settings.secureDns) app.configureHostResolver({ secureDnsMode: settings.maxSecurity ? 'secure' : 'automatic', secureDnsServers: privacy.DOH_SERVERS });
     else app.configureHostResolver({ secureDnsMode: 'off' });
   } catch (e) { console.warn('DNS:', e.message); }
 }
@@ -2077,14 +2302,20 @@ function setSetting(key, value) {
     }
     case 'searchSuggest': settings.searchSuggest = !!value; break;
     case 'gpc': settings.gpc = !!value; break;
-    case 'maxSecurity': settings.maxSecurity = !!value; break;
+    case 'maxSecurity': settings.maxSecurity = !!value; applyDns(); break;
+    case 'popupBlock': settings.popupBlock = !!value; break;
+    case 'fastTabs': settings.fastTabs = !!value; if (value) scheduleWarm(); else dropWarm(); break;
+    case 'vpnKillSwitch':
+      settings.vpnKillSwitch = !!value;
+      vpn.setBlock(settings.vpnKillSwitch && settings.vpnOn).then(pushState).catch(() => {});
+      break;
     case 'webrtcProtect': settings.webrtcProtect = !!value; allWebContents().forEach(applyWebRtcPolicy); break;
     case 'preconnect': settings.preconnect = !!value; break;
     case 'showBookmarkBar': settings.showBookmarkBar = !!value; hideSuggest(); layout(); break;
     case 'autoUpdate': settings.autoUpdate = !!value; break;
     case 'updateUrl': {
       const u = String(value || '').trim();
-      if (u && !/^https?:\/\/\S+$/i.test(u)) { toast('Bitte eine Adresse mit https:// eingeben'); return; }
+      if (u && !/^https:\/\/\S+$/i.test(u)) { toast('Bitte eine Adresse mit https:// eingeben'); return; }
       settings.updateUrl = u;
       update = { state: 'idle', version: null, percent: 0, message: '' };
       if (u) setTimeout(() => checkUpdates(true), 200);
@@ -2123,6 +2354,29 @@ function setSetting(key, value) {
   }
   saveSettings();
   pushState();
+}
+
+// Ein Knopf für alles, was schützt, ohne Webseiten langsamer zu machen („Maximale Sicherheit“ ohne JIT bleibt eine eigene Entscheidung)
+function secureAll() {
+  for (const k of ['adblock', 'phishingProtect', 'httpsOnly', 'secureDns', 'blockThirdPartyCookies', 'fingerprintProtect', 'cleanLinks',
+    'webrtcProtect', 'gpc', 'refererTrim', 'scanDownloads', 'cloudScan', 'popupBlock', 'vpnKillSwitch', 'autoUpdate']) if (!settings[k]) setSetting(k, true);
+  if (settings.searchEngine === 'google') setSetting('searchEngine', 'duckduckgo');
+  if (settings.camera === 'allow') setSetting('camera', 'ask');
+  if (settings.mic === 'allow') setSetting('mic', 'ask');
+  toast('Alle Schutzfunktionen sind eingeschaltet');
+}
+
+// Verbindung schon aufbauen, während du noch tippst
+let lastWarm = { origin: '', at: 0 };
+function warmConnection(url) {
+  if (!settings.preconnect || !mainSes || !/^https:/i.test(url || '')) return;
+  const t = activeTab();
+  if (t && t.private) return;
+  let origin;
+  try { origin = new URL(url).origin; } catch { return; }
+  if (lastWarm.origin === origin && Date.now() - lastWarm.at < 8000) return;
+  lastWarm = { origin, at: Date.now() };
+  try { mainSes.preconnect({ url: origin, numSockets: 2 }); } catch {}
 }
 
 function clamp(v, lo, hi) {
@@ -2264,6 +2518,10 @@ ipcMain.on('ui:cmd', (e, name, ...args) => {
       break;
     }
     case 'openInternal': if (['bookmarks', 'history', 'downloads', 'extensions', 'welcome', 'design', 'search', 'passwords', 'funkia'].includes(args[0])) openInternal(args[0]); break;
+    case 'openPopup': { const p = blockedPopup; blockedPopup = null; if (p) createTab(p.url, { private: p.private }); break; }
+    case 'vpnOff': vpnToggle(false); break;
+    case 'secureAll': secureAll(); break;
+    case 'addressFocus': warmConnection(engine().url); break;
     case 'pwSave': savePendingPassword(String(args[0] || '')); break;
     case 'vpnMenu': showVpnMenu(); break;
     case 'syncConnect': syncConnect(args[0]); break;
@@ -2324,13 +2582,57 @@ const ASK = {
   'display-capture': 'deinen Bildschirm'
 };
 
+const permKey = (origin, permission, types) => `${origin}|${permission}${types ? '|' + types : ''}`;
+const privatePerms = {}; // Entscheidungen in privaten Tabs – nur im Arbeitsspeicher
+const permsOf = (ses) => (privateSes && ses === privateSes ? privatePerms : settings.permissions);
+// Harmlos: Bildschirm anlassen beim Video, Speicher behalten, im Hintergrund fertig senden
+const CHECK_OK = new Set(['screen-wake-lock', 'background-sync', 'background-fetch', 'persistent-storage', 'mediaKeySystem', 'automatic-fullscreen', 'storage-access']);
+// Fragt eine Seite nur nach dem Stand, bekommt sie „nein“, solange du nichts erlaubt hast
+function checkPermission(ses, permission, origin, details) {
+  if (AUTO_ALLOW.has(permission) || CHECK_OK.has(permission)) return true;
+  if (!ASK[permission]) return false;
+  try { origin = new URL(origin).origin; } catch { return false; }
+  if (/^(elektron|chrome-extension):/i.test(origin)) return true;
+  const perms = permsOf(ses);
+  if (permission === 'media') {
+    const kind = details && details.mediaType;
+    const rule = kind === 'video' ? settings.camera : settings.mic;
+    if (rule === 'block') return false;
+    return rule === 'allow' || perms[permKey(origin, 'media', kind)] === true || perms[permKey(origin, 'media', 'audio+video')] === true;
+  }
+  return perms[permKey(origin, permission)] === true;
+}
+// Rechte, über die du für diese Seite noch nicht entschieden hast – die Seite soll „noch nicht gefragt“ sehen, nicht „abgelehnt“
+function undecidedFor(e) {
+  if (!isTopFrame(e)) return [];
+  let origin;
+  try { origin = new URL(e.senderFrame.url).origin; } catch { return []; }
+  const perms = permsOf(e.sender.session);
+  const open = (key) => !Object.prototype.hasOwnProperty.call(perms, key);
+  const out = [];
+  for (const p of ['notifications', 'geolocation', 'clipboard-read', 'midi']) if (open(permKey(origin, p))) out.push(p);
+  if (settings.camera !== 'block' && open(permKey(origin, 'media', 'video'))) out.push('camera');
+  if (settings.mic !== 'block' && open(permKey(origin, 'media', 'audio'))) out.push('microphone');
+  return out;
+}
+// Fragen nacheinander stellen – eine Seite kann dich nicht mit Fenstern überhäufen
+let askQueue = Promise.resolve();
+const asking = new Map();
+function askPermission(key, fn) {
+  if (asking.has(key)) return asking.get(key);
+  const p = askQueue.then(fn).catch(() => false).finally(() => asking.delete(key));
+  asking.set(key, p);
+  askQueue = p;
+  return p;
+}
 async function handlePermission(wc, permission, callback, details) {
   if (AUTO_ALLOW.has(permission)) return callback(true);
   if (!ASK[permission]) return callback(false);
   let host = '?', origin = '?';
   try { const u = new URL(details.requestingUrl); host = u.host; origin = u.origin; } catch {}
   const types = (details.mediaTypes || []).slice().sort().join('+');
-  const key = `${origin}|${permission}${types ? '|' + types : ''}`;
+  const key = permKey(origin, permission, types);
+  const perms = permsOf(wc && wc.session);
   if (permission === 'media') {
     // Kamera/Mikrofon nach der Regel aus GX Control: blockieren, fragen oder erlauben
     const mt = details.mediaTypes || [];
@@ -2340,28 +2642,34 @@ async function handlePermission(wc, permission, callback, details) {
     if (rules.includes('block')) return callback(false);
     if (rules.every(r => r === 'allow')) return callback(true);
   }
-  if (key in settings.permissions) return callback(settings.permissions[key]);
+  if (Object.prototype.hasOwnProperty.call(perms, key)) return callback(perms[key] === true);
   let what = ASK[permission];
   if (permission === 'media') {
     what = types === 'audio' ? 'dein Mikrofon' : types === 'video' ? 'deine Kamera' : 'Kamera und Mikrofon';
   }
+  const isPrivate = perms === privatePerms;
+  const allow = await askPermission((isPrivate ? 'p|' : '') + key, async () => {
+  if (!alive(wc) || !win) return false;
   const r = await dialog.showMessageBox(win, {
-    type: 'question', buttons: ['Erlauben', 'Blockieren'], defaultId: 0, cancelId: 1,
+    type: 'question', buttons: ['Erlauben', 'Blockieren'], defaultId: 1, cancelId: 1,
     title: 'Berechtigung', message: `${host} möchte auf ${what} zugreifen.`,
     checkboxLabel: 'Entscheidung merken', checkboxChecked: true
   });
-  const allow = r.response === 0;
-  if (r.checkboxChecked) { settings.permissions[key] = allow; saveSettings(); }
+  const yes = r.response === 0;
+  if (r.checkboxChecked) { perms[key] = yes; if (!isPrivate) saveSettings(); }
+  return yes;
+  });
   callback(allow);
 }
 
 function configureSession(ses) {
   ses.setUserAgent(app.userAgentFallback, acceptLanguages());
   const startDir = path.join(__dirname, 'start');
-  ses.protocol.handle('elektron', (req) => {
+  ses.protocol.handle('elektron', async (req) => {
     const u = new URL(req.url);
     if (u.hostname !== 'start') return new Response('Nicht gefunden', { status: 404 });
-    let rel = decodeURIComponent(u.pathname);
+    let rel;
+    try { rel = decodeURIComponent(u.pathname); } catch { return new Response('', { status: 400 }); }
     if (rel === '/user-bg') {
       const f = userBgFile();
       return f ? net.fetch(pathToFileURL(f).toString()) : new Response('', { status: 404 });
@@ -2370,7 +2678,7 @@ function configureSession(ses) {
     if (rel === '/' || rel === '') rel = '/index.html';
     const file = path.normalize(path.join(startDir, rel));
     if (!file.startsWith(startDir + path.sep)) return new Response('Verboten', { status: 403 });
-    return net.fetch(pathToFileURL(file).toString());
+    return (await ownFile(file)) || new Response('Nicht gefunden', { status: 404 });
   });
   // Schnittstelle für die eigenen Seiten (Lesezeichen, Verlauf, Downloads)
   ses.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, 'preload-internal.js') });
@@ -2383,6 +2691,8 @@ function configureSession(ses) {
   // Übersetzung der eigenen Seiten
   ses.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, 'preload-i18n.js') });
   ses.setPermissionRequestHandler(handlePermission);
+  ses.setPermissionCheckHandler((_wc, permission, origin, details) => checkPermission(ses, permission, origin, details));
+  ses.setDevicePermissionHandler(() => false); // USB-, HID- und serielle Geräte bekommt keine Webseite
   ses.on('will-download', onWillDownload);
   installRequestFilter(ses);
 }
@@ -2398,28 +2708,41 @@ function ensurePrivateSession() {
   if (privateSes) return;
   privateSes = session.fromPartition(PRIVATE_PARTITION);
   configureSession(privateSes);
-  if (vpn.isOn()) privateSes.setProxy({ proxyRules: `socks5://127.0.0.1:${vpn.status().port}`, proxyBypassRules: '<local>' }).catch(() => {});
+  const rules = vpn.proxyRules();
+  if (rules) privateSes.setProxy({ proxyRules: rules, proxyBypassRules: '<local>' }).catch(() => {});
   if (blocker && settings.adblock) enableAdblockOn(privateSes);
 }
 
 // ------------------------------------------------------------------ Downloads
 let dlBroadcastTimer = null;
 
-function onWillDownload(e, item) {
-  const danger = settings.phishingProtect ? protect.check(item.getURL()) : null;
-  if (danger && !allowDanger.has(hostOf(item.getURL()))) {
+function onWillDownload(e, item, wc) {
+  // Alle Stationen der Umleitung prüfen, nicht nur die letzte Adresse
+  let chain = [];
+  try { chain = item.getURLChain(); } catch {}
+  const bad = settings.phishingProtect ? [item.getURL(), ...chain].find(u => protect.check(u) && !allowDanger.has(hostOf(u))) : null;
+  if (bad) {
     item.cancel();
     countBlocked();
-    toast(`Download blockiert: ${hostOf(item.getURL())} verteilt bekannte Schadsoftware`);
+    toast(`Download blockiert: ${hostOf(bad)} verteilt bekannte Schadsoftware`);
     return;
   }
   const dir = app.getPath('downloads');
-  const name = item.getFilename() || 'download';
+  const name = guard.safeFileName(item.getFilename());
   const ext = path.extname(name);
   let target = path.join(dir, name);
   for (let i = 1; fs.existsSync(target); i++) target = path.join(dir, `${path.basename(name, ext)} (${i})${ext}`);
   item.setSavePath(target);
   const id = 'd' + (downloadSeq++) + Date.now().toString(36);
+  // Programme nicht ungefragt speichern, wenn du auf der Seite gar nichts angeklickt hast („Drive-by-Download“)
+  if (guard.isDangerousFile(name) && wc && alive(wc) && /^https?:/i.test(wc.getURL()) && !gestures.recent(wc.id, 60000)) {
+    item.pause();
+    dialog.showMessageBox(win, {
+      type: 'warning', buttons: ['Verwerfen', 'Speichern'], defaultId: 0, cancelId: 0, title: 'Programm speichern?',
+      message: `${hostOf(item.getURL())} möchte ohne dein Zutun ein Programm speichern.`,
+      detail: `${name}\n\n` + T('Hast du das nicht selbst gestartet, verwirf die Datei.')
+    }).then((r) => { try { if (r.response === 1) item.resume(); else item.cancel(); } catch {} }).catch(() => { try { item.cancel(); } catch {} });
+  }
   activeDownloads.set(id, item);
   const rec = store.addDownload({
     id, name: path.basename(target), path: target, url: item.getURL(), state: 'progressing',
@@ -2729,7 +3052,7 @@ async function readerMode() {
 const BACKUP_KEYS = ['accent', 'accentNormal', 'style', 'background', 'preferredAI', 'ramLimit', 'cpuLimit', 'netLimit',
   'autoSleep', 'adblock', 'ytSkip', 'camera', 'mic', 'autoPip', 'showBookmarkBar', 'freezeOnMinimize', 'restoreSession',
   'httpsOnly', 'phishingProtect', 'scanDownloads', 'cloudScan', 'secureDns', 'blockThirdPartyCookies', 'fingerprintProtect', 'cleanLinks', 'gpc', 'webrtcProtect', 'preconnect', 'searchEngine', 'searchSuggest', 'hyperWeb', 'siteStyles', 'uiCss', 'overviewMode', 'indexUrl',
-  'gpuProfile', 'avolosRam', 'refererTrim', 'energyMode', 'gameShield', 'gameShieldNet', 'shieldGames', 'passwordManager', 'vpnLocation'];
+  'gpuProfile', 'avolosRam', 'refererTrim', 'energyMode', 'gameShield', 'gameShieldNet', 'shieldGames', 'passwordManager', 'vpnLocation', 'popupBlock', 'fastTabs', 'vpnKillSwitch'];
 async function backupData() {
   const r = await dialog.showSaveDialog(win, {
     title: 'Lesezeichen und Einstellungen sichern',
@@ -2753,7 +3076,10 @@ async function restoreData() {
     const data = JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8'));
     if (!['Volt', 'Elektron', 'Elektron GX'].includes(data.app)) throw new Error('keine Volt-Sicherung');
     const added = store.importBookmarks(Array.isArray(data.bookmarks) ? data.bookmarks : []);
-    for (const k of BACKUP_KEYS) if (data.settings && k in data.settings && typeof data.settings[k] === typeof DEFAULTS[k]) settings[k] = data.settings[k];
+    for (const k of BACKUP_KEYS) if (data.settings && Object.prototype.hasOwnProperty.call(data.settings, k) && guard.validSetting(k, data.settings[k], DEFAULTS[k])) settings[k] = data.settings[k];
+    settings.shieldGames = avolos.cleanCustomGames(settings.shieldGames);
+    settings.indexUrl = cleanIndexUrl(settings.indexUrl) || '';
+    if (!BACKGROUNDS.includes(settings.background)) settings.background = DEFAULTS.background;
     cleanStyles();
     applyAllStyles();
     saveSettings();
@@ -2811,6 +3137,7 @@ function studioSetBackground(dataUrl) {
     for (const f of fs.readdirSync(dir)) if (/^hintergrund\./i.test(f)) fs.unlinkSync(path.join(dir, f));
     fs.writeFileSync(path.join(dir, 'hintergrund.png'), buf);
   } catch { return false; }
+  userBg = undefined;
   settings.background = 'eigenes';
   settings.bgVersion = (settings.bgVersion || 0) + 1;
   saveSettings();
@@ -2857,6 +3184,8 @@ function setLanguage(code) {
   saveSettings();
   i18n.load(resolveLanguage());
   for (const ses of [mainSes, privateSes]) if (ses) { try { ses.setUserAgent(app.userAgentFallback, acceptLanguages()); } catch {} }
+  dropWarm(); scheduleWarm(3000);
+  lastState = '';
   // Oberfläche und eigene Seiten neu laden
   if (uiView && alive(uiView.webContents)) uiView.webContents.reload();
   if (suggestView && alive(suggestView.webContents)) suggestView.webContents.reload();
@@ -2887,7 +3216,7 @@ const FP_SEED = Math.floor(Math.random() * 0x7fffffff);
 ipcMain.on('fp-config', (e) => {
   let top = '';
   try { top = (e.senderFrame && e.senderFrame.top && e.senderFrame.top.url) || e.sender.getURL(); } catch {}
-  e.returnValue = { on: !!settings.fingerprintProtect && shieldOn(top, 'fp'), seed: FP_SEED, gpc: !!settings.gpc, deamp: !!settings.cleanLinks,
+  e.returnValue = { undecided: undecidedFor(e), on: !!settings.fingerprintProtect && shieldOn(top, 'fp'), seed: FP_SEED, gpc: !!settings.gpc, deamp: !!settings.cleanLinks,
     pw: !!(settings.passwordManager && passwordsReady && passwords.available() && isTopFrame(e) && passwords.originOf(top)) };
 });
 
@@ -2937,7 +3266,9 @@ ipcMain.handle('pw-get', (e, typedUser) => {
   const list = passwords.forOrigin(src.origin);
   if (!list.length) return null;
   const typed = String(typedUser || '').trim().toLowerCase();
-  const pick = (typed && list.find(x => x.username.toLowerCase() === typed)) || list[0];
+  // Steht schon ein anderer Benutzername da, nie das Passwort eines anderen Kontos eintragen
+  const pick = typed ? list.find(x => x.username.toLowerCase() === typed) : list[0];
+  if (!pick) return null;
   passwords.markUsed(pick.id);
   return { username: pick.username, password: pick.password, count: list.length };
 });
@@ -2950,8 +3281,9 @@ function copySecret(text) {
 }
 
 ipcMain.handle('internal', async (e, name, ...args) => {
-  const from = e.senderFrame ? e.senderFrame.url : '';
-  if (!from.startsWith('elektron://start/')) throw new Error('nicht erlaubt');
+  // Nur eigene Seiten, nur das Hauptfenster (nie eingebettet), und jede Seite nur ihre eigenen Befehle
+  const from = isTopFrame(e) ? e.senderFrame.url : '';
+  if (!guard.mayInvoke(from, name)) throw new Error('nicht erlaubt');
   switch (name) {
     case 'bookmarks.list': return store.bookmarks();
     case 'bookmarks.update': store.updateBookmark(String(args[0]), args[1] || {}); bookmarksChanged(); return true;
@@ -2966,6 +3298,13 @@ ipcMain.handle('internal', async (e, name, ...args) => {
       const d = findDownload(String(args[0]));
       if (!d) return false;
       if (!fs.existsSync(d.path)) { store.updateDownload(d.id, { state: 'missing' }, true); broadcastDownloads(); return false; }
+      if (d.scan === 'threat' || d.state === 'virus') { toast('Diese Datei ist als Schadsoftware bekannt und wird nicht geöffnet'); return false; }
+      if (d.scan === 'scanning') { toast('Die Datei wird noch auf Viren geprüft – bitte kurz warten'); return false; }
+      if (guard.isDangerousFile(d.path) && d.scan !== 'clean') {
+        const r = await dialog.showMessageBox(win, { type: 'warning', buttons: ['Abbrechen', 'Trotzdem öffnen'], defaultId: 0, cancelId: 0,
+          title: 'Programm öffnen?', message: 'Diese Datei ist ein Programm und wurde nicht auf Viren geprüft.', detail: `${d.name}\n${hostOf(d.url)}` });
+        if (r.response !== 1) return false;
+      }
       shell.openPath(d.path);
       return true;
     }
@@ -3267,6 +3606,8 @@ async function updateSuggest(query, rect) {
   suggest.items = baseSuggestItems(q);
   suggest.selected = 0;
   showSuggest();
+  const best = suggest.items.find(x => x.kind !== 'calc');
+  if (best) warmConnection(best.kind === 'search' && suggest.items[1] && suggest.items[1].url ? suggest.items[1].url : best.url);
   const t = activeTab();
   if (t && t.private) return; // private Tabs: keine Eingaben an die Suchmaschine schicken
   const eng = engine();
@@ -3346,6 +3687,7 @@ function fileUpdateUrl() {
 
 function effectiveUpdateUrl() {
   let u = (settings.updateUrl || fileUpdateUrl() || '').trim();
+  if (!/^https:\/\//i.test(u)) u = fileUpdateUrl(); // Updates nie unverschlüsselt laden
   if (u && !u.endsWith('/')) u += '/';
   return u;
 }
@@ -3446,8 +3788,10 @@ function createWindow() {
     perf('ui-shown');
     win.show();
     ensureSuggestView();
+    lastState = '';
     pushState();
   });
+  uiView.webContents.on('did-finish-load', () => { lastState = ''; pushState(); }); // nach einem Neuladen alles neu schicken
 
   win.on('resize', () => { hideSuggest(); layout(); });
   win.on('enter-full-screen', layout);
@@ -3461,6 +3805,7 @@ function createWindow() {
   win.on('restore', () => {
     for (const t of tabs) if (t.frozen && t.freezeReason === 'minimize') setFrozen(t, false);
   });
+  win.on('blur', () => { if (settings.gameShield && !shield) scheduleGameScan(3000); });
   win.on('focus', () => {
     const t = activeTab();
     if (t && t.frozen) setFrozen(t, false);
@@ -3499,6 +3844,11 @@ app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
   setupSession();
   setupUiProtocol();
+  // Schutz steht, bevor die erste Seite lädt: Sperrlisten, VPN-Notausschalter, Werbeblocker
+  protect.loadCaches();
+  initVpn();
+  await resumeVpn();
+  initAdblock();
   // Fenster sofort zeigen – Erweiterungen laden parallel im Hintergrund (schnellerer Start)
   createWindow();
   markWindowReady();
@@ -3544,11 +3894,10 @@ app.whenReady().then(async () => {
   if (!process.env.ELEKTRON_TEST && (!settings.welcomeDone || ((settings.welcomeVersion || 0) < 2 && !extmod.isInstalled('ihcjicgdanjaechkgeegckofjjedodee')))) {
     openInternal('welcome');
   }
-  initAdblock();
+  scheduleWarm(3000);
   protect.start((url, opts) => net.fetch(url, opts));
   setupUpdater();
   setInterval(tick, 1000);
-  initVpn();
   if (settings.syncOn) setTimeout(() => { runSync(true); startSyncTimer(); }, 5000);
   funkia.init({ dataDir: app.getPath('userData'), langName: () => { try { return new Intl.DisplayNames(['de'], { type: 'language' }).of(i18n.current().code) || 'Deutsch'; } catch { return 'Deutsch'; } }, onChange: (st) => { for (const w of internalPages('elektron://start/funkia')) w.send('internal:funkia-status', st); } });
   initEnergy();
@@ -3980,6 +4329,13 @@ async function passwordsTest() {
   t.view.webContents.loadURL(A); await wait(300); await loaded(t.view.webContents); await wait(500);
   const before = await t.view.webContents.executeJavaScript(`document.getElementById('p').value`);
   await t.view.webContents.executeJavaScript(`document.getElementById('u').focus()`);
+  await wait(500);
+  log('ohne-klick-leer', await t.view.webContents.executeJavaScript(`document.getElementById('p').value === ''`)); // ein Skript darf das Ausfüllen nicht auslösen
+  const click = async (id) => {
+    const r = await t.view.webContents.executeJavaScript(`(() => { const b = document.getElementById('${id}').getBoundingClientRect(); return { x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) }; })()`);
+    for (const type of ['mouseDown', 'mouseUp']) t.view.webContents.sendInputEvent({ type, x: r.x, y: r.y, button: 'left', clickCount: 1 });
+  };
+  await click('u');
   await wait(800);
   log('vor-klick-leer', before === '', 'ausgefuellt', await t.view.webContents.executeJavaScript(`document.getElementById('u').value + ' | ' + (document.getElementById('p').value === 'Geheim-123!')`));
   // 3) gleiches Passwort nochmal absenden → keine erneute Frage
@@ -3988,7 +4344,7 @@ async function passwordsTest() {
   log('keine-doppelfrage', pendingPw === null);
   // 4) andere Seite (anderer Ursprung) → nichts ausfüllen
   t.view.webContents.loadURL(B); await wait(300); await loaded(t.view.webContents); await wait(500);
-  await t.view.webContents.executeJavaScript(`document.getElementById('p').focus()`); await wait(800);
+  await click('p'); await wait(800);
   log('fremde-seite-leer', await t.view.webContents.executeJavaScript(`document.getElementById('p').value === ''`));
   // 5) privater Tab → nicht nachfragen
   const pt = createTab(B, { private: true }); await wait(300); await loaded(pt.view.webContents); await wait(500);
@@ -3999,7 +4355,7 @@ async function passwordsTest() {
   // 6) Ausschalten → kein Ausfüllen
   setSetting('passwordManager', false);
   t.view.webContents.loadURL(A); await wait(300); await loaded(t.view.webContents); await wait(500);
-  await t.view.webContents.executeJavaScript(`document.getElementById('p').focus()`); await wait(800);
+  await click('p'); await wait(800);
   log('aus-leer', await t.view.webContents.executeJavaScript(`document.getElementById('p').value === ''`));
   setSetting('passwordManager', true);
   // 7) Verwaltungsseite
