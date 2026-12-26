@@ -146,6 +146,11 @@ class MainActivity : Activity() {
                 return null
             }
             override fun onPageFinished(view: WebView, url: String) { if (!address.hasFocus()) address.setText(displayUrl(url)) }
+            // Stürzt die Seite ab (z. B. zu wenig Speicher), nicht die ganze App beenden, sondern neu aufbauen
+            override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                ui.post { toast("Die Seite ist abgestürzt und wird neu geladen"); recreate() }
+                return true
+            }
         }
         web.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, p: Int) {

@@ -35,5 +35,5 @@ sleep 25
 shot 7-hypersearch
 up; up
 shot 8-hypersearch-web
-adb logcat -d AndroidRuntime:E '*:S' | tail -40
+adb logcat -d | grep -iE 'FATAL|AndroidRuntime|elektron.volt|render process|crash|lowmemory|Killing' | tail -60
 ls -la $OUT
