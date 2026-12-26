@@ -88,7 +88,11 @@ function wikiLang(code) {
 }
 
 // ------------------------------------------------------------------ Web-Treffer (DuckDuckGo HTML/Lite) + offizielle Webseite (Wikidata)
-const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ',
+  // DuckDuckGo schreibt Satzzeichen manchmal als benannte Zeichen („&comma;“, „&period;“)
+  comma: ',', period: '.', colon: ':', semi: ';', excl: '!', quest: '?', lpar: '(', rpar: ')', sol: '/', hyphen: '-',
+  ndash: '–', mdash: '—', hellip: '…', laquo: '«', raquo: '»', bdquo: '„', ldquo: '“', rdquo: '”', lsquo: '‘', rsquo: '’',
+  euro: '€', copy: '©', reg: '®', trade: '™', middot: '·', bull: '•' };
 function decodeEntities(s) {
   return String(s || '').replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => {
     if (e[0] === '#') {
